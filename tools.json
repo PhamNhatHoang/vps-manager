@@ -48,6 +48,12 @@
     "OutputFolderName": "[NRO] Auto GSM"
   },
   {
+    "Name": "SĂN BOSS HIRUDEGARN",
+    "Description": "Săn trứng Mabu / Bình hút năng lượng.",
+    "FileName": "NRO.Auto.BossHirudegarn.rar",
+    "OutputFolderName": "[NRO] Auto BossHirudegarn"
+  },
+  {
     "Name": "SĂN SÓI",
     "Description": "Tự động dò sói, ném xương, checkout khi đủ . . .",
     "FileName": "NRO.Auto.SanSoi.rar",
