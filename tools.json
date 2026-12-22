@@ -88,5 +88,11 @@
     "Description": "Tự động thực hiện và hoàn thành các nhiệm vụ bò mộng.",
     "FileName": "NRO.Auto.NVBM.rar",
     "OutputFolderName": "[NRO] Auto NVBM"
+  },
+  {
+    "Name": "ƯỚC NRO BĂNG",
+    "Description": "Tự động ước NRO băng, dừng theo điều kiện đã cài đặt",
+    "FileName": "NRO.Auto.UocNroBang.rar",
+    "OutputFolderName": "[NRO] Auto UocNroBang"
   }
 ]
