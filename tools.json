@@ -90,6 +90,12 @@
     "OutputFolderName": "[NRO] Auto NVBM"
   },
   {
+    "Name": "GOM VẬT PHẨM",
+    "Description": "Tự động gom vật phẩm theo ID cài đặt.",
+    "FileName": "NRO.Auto.GomVatPham.rar",
+    "OutputFolderName": "[NRO] Auto GomVatPham.rar"
+  },
+  {
     "Name": "ƯỚC NRO BĂNG",
     "Description": "Tự động ước NRO băng, dừng theo điều kiện đã cài đặt",
     "FileName": "NRO.Auto.UocNroBang.rar",
