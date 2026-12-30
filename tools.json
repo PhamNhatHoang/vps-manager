@@ -102,6 +102,12 @@
     "OutputFolderName": "[NRO] Auto GomVatPham"
   },
   {
+    "Name": "LINH TINH",
+    "Description": "Check thông tin, nhập code, mở vật phẩm. . .",
+    "FileName": "NRO.Auto.LinhTinh.rar",
+    "OutputFolderName": "[NRO] Auto LinhTinh"
+  },
+  {
     "Name": "ƯỚC NRO BĂNG",
     "Description": "Tự động ước NRO băng, dừng theo điều kiện đã cài đặt",
     "FileName": "NRO.Auto.UocNroBang.rar",
