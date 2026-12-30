@@ -90,10 +90,16 @@
     "OutputFolderName": "[NRO] Auto NVBM"
   },
   {
+    "Name": "BOT BÁN VẬT PHẢM",
+    "Description": "Tự động bán/bơm vật phẩm theo cài đặt.",
+    "FileName": "NRO.Auto.BanItem.rar",
+    "OutputFolderName": "[NRO] Auto BanItem"
+  },
+  {
     "Name": "GOM VẬT PHẨM",
     "Description": "Tự động gom vật phẩm theo ID cài đặt.",
     "FileName": "NRO.Auto.GomVatPham.rar",
-    "OutputFolderName": "[NRO] Auto GomVatPham.rar"
+    "OutputFolderName": "[NRO] Auto GomVatPham"
   },
   {
     "Name": "ƯỚC NRO BĂNG",
