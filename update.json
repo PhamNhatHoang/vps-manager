@@ -1,8 +1,8 @@
 {
-  "Version": "2.0.1",
-  "File": "CloudSun-2.0.1.zip",
-  "Sha256": "2ea1454537f6517668eae024b27300ba1505cab0f345dbc3610ee7729f53d3c9",
-  "Size": 43713335,
-  "Notes": "Hiện lại hộp nhập mật khẩu Remote Desktop, chặn IP bằng IPsec.",
-  "Signature": "cbTL+qHEsFfKE5rM8IYM6rB8cnVhR6lUnqeAbFvUnB/LKhqliZMwsASxWLkJ/Z3YZJdsom1wnmMI8VGsCYyGrQ=="
+  "Version": "2.0.2",
+  "File": "CloudSun-2.0.2.zip",
+  "Sha256": "490593addde57609a89824e60fa192d4fc3552a49e26685e85ef1496970c1c9f",
+  "Size": 43714282,
+  "Notes": "Sửa lỗi ứng dụng bị sập khi xem Lịch sử đăng nhập.",
+  "Signature": "wSKzXTC8HsDKU1IKkZbMcoq7erlbv4z/lGS9cJWkXh8nnDQwqoSRllbloyHzEa9wbF1klZQi30c3wFhH6j7zNQ=="
 }
