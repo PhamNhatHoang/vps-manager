@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
     <!-- Phiên bản chung của cả hai ứng dụng. release.bat tự sửa dòng này khi phát hành. -->
-    <Version>2.0.1</Version>
+    <Version>2.0.2</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 </Project>

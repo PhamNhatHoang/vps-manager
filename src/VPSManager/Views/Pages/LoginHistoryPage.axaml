@@ -24,9 +24,9 @@
                 CanUserSortColumns="False" GridLinesVisibility="Horizontal" HeadersVisibility="Column"
                 HorizontalGridLinesBrush="{StaticResource LineBrush}" RowHeight="28" FontSize="12">
         <DataGrid.Columns>
-          <DataGridTextColumn Header="Thời gian" Binding="{Binding TimeCreated, StringFormat={}{0:dd/MM/yyyy HH:mm:ss}}" Width="180" FontSize="12"/>
-          <DataGridTextColumn Header="Tài khoản" Binding="{Binding Username}" Width="*" FontSize="12"/>
-          <DataGridTextColumn Header="Địa chỉ IP" Binding="{Binding IpAddress}" Width="*" FontSize="12"/>
+          <DataGridTextColumn Header="Thời gian" Binding="{Binding TimeCreated, Mode=OneWay, StringFormat={}{0:dd/MM/yyyy HH:mm:ss}}" Width="180" FontSize="12"/>
+          <DataGridTextColumn Header="Tài khoản" Binding="{Binding Username, Mode=OneWay}" Width="*" FontSize="12"/>
+          <DataGridTextColumn Header="Địa chỉ IP" Binding="{Binding IpAddress, Mode=OneWay}" Width="*" FontSize="12"/>
           <DataGridTemplateColumn Header="Kết quả" Width="130">
             <DataGridTemplateColumn.CellTemplate>
               <DataTemplate DataType="models:LoginLogItem">
