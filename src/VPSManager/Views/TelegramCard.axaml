@@ -1,0 +1,43 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:VPSManager.ViewModels"
+             xmlns:views="using:VPSManager.Views"
+             x:Class="VPSManager.Views.TelegramCard"
+             x:DataType="vm:LoginLogsTabViewModel">
+  <Border Classes="card">
+    <Panel>
+      <!-- CHƯA LIÊN KẾT -->
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" IsVisible="{Binding !TelegramEnabled}">
+        <StackPanel Spacing="10" VerticalAlignment="Center">
+          <StackPanel>
+            <TextBlock Classes="cardTitle" Text="Cảnh báo Telegram"/>
+            <TextBlock Classes="muted" Text="Báo tin khi có người đăng nhập, nhập sai hoặc bị chặn." TextWrapping="Wrap"/>
+          </StackPanel>
+          <Border Classes="warning" IsVisible="{Binding TelegramNeedsRelink}">
+            <TextBlock Text="Bot cũ đã ngừng. Hãy lấy mã mới để nhận lại cảnh báo." TextWrapping="Wrap"/>
+          </Border>
+          <SelectableTextBlock FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource BodyBrush}"
+                               Text="Quét QR hoặc tìm @vps_cloudsun_bot, bấm Start để lấy mã."/>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBox Text="{Binding TelegramLinkInput}" PlaceholderText="VD: 123456789-K7F2QXAB"/>
+            <Button Grid.Column="1" Classes="primary" MinWidth="90" Content="Liên kết" Command="{Binding LinkTelegramCommand}"/>
+          </Grid>
+        </StackPanel>
+        <Image Grid.Column="1" Source="/Assets/telegram-bot-qr.png" Width="120" Height="120" VerticalAlignment="Center"/>
+      </Grid>
+
+      <!-- ĐÃ LIÊN KẾT -->
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8" IsVisible="{Binding TelegramEnabled}">
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock Classes="cardTitle" Text="Cảnh báo Telegram"/>
+          <TextBlock Classes="muted" Text="{Binding TelegramLinkCode, StringFormat='Mã liên kết: {0}'}" TextTrimming="CharacterEllipsis"/>
+        </StackPanel>
+        <Border Grid.Column="1" Classes="pill on" Margin="0,0,4,0">
+          <TextBlock Text="{Binding TelegramEnabled, Converter={x:Static views:StatusText.OnOff}}"/>
+        </Border>
+        <Button Grid.Column="2" Classes="secondary" Content="Gửi test" Command="{Binding TestTelegramCommand}"/>
+        <Button Grid.Column="3" Classes="secondary" Content="Hủy liên kết" Command="{Binding UnlinkTelegramCommand}"/>
+      </Grid>
+    </Panel>
+  </Border>
+</UserControl>

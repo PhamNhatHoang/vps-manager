@@ -1,0 +1,23 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:VPSManager.ViewModels"
+             x:Class="VPSManager.Controls.UpdateBanner"
+             x:DataType="vm:UpdateViewModel">
+  <Border Background="{StaticResource SidebarHoverBrush}" CornerRadius="8" Padding="10,8">
+    <StackPanel Spacing="4">
+      <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold" Foreground="White" TextTrimming="CharacterEllipsis"/>
+      <TextBlock Text="{Binding Notes}" FontSize="11" Foreground="{StaticResource SidebarTextBrush}"
+                 TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Notes}"
+                 IsVisible="{Binding Notes, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+      <!-- Nút và tiến độ dùng chung một chỗ để ô không đổi chiều cao khi đang tải -->
+      <Panel Height="30" Margin="0,2,0,0">
+        <Button Classes="primary" Content="Cập nhật" HorizontalAlignment="Stretch"
+                Command="{Binding InstallCommand}" IsVisible="{Binding !IsInstalling}"/>
+        <StackPanel Spacing="6" VerticalAlignment="Center" IsVisible="{Binding IsInstalling}">
+          <TextBlock Text="{Binding StatusText}" FontSize="11" Foreground="{StaticResource SidebarTextBrush}" TextTrimming="CharacterEllipsis"/>
+          <ProgressBar Value="{Binding Progress}" Height="4" MinHeight="4" MinWidth="0"/>
+        </StackPanel>
+      </Panel>
+    </StackPanel>
+  </Border>
+</UserControl>

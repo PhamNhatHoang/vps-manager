@@ -19,9 +19,14 @@ public partial class LoginLogsTabViewModel : ViewModelBase, IDisposable
 
     [ObservableProperty] private ObservableCollection<LoginLogItem> _logs = new();
     
+    [ObservableProperty] private bool _hasNoLogs = true;
+
     // Telegram Configuration
     [ObservableProperty] private bool _telegramEnabled;
-    [ObservableProperty] private string _telegramChatId = string.Empty;
+    [ObservableProperty] private string _telegramLinkCode = string.Empty;
+    [ObservableProperty] private string _telegramLinkInput = string.Empty;
+    /// <summary>Đã bật cảnh báo ở bản cũ nhưng bot cũ không còn, cần liên kết lại.</summary>
+    [ObservableProperty] private bool _telegramNeedsRelink;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasEventLogWarning))]
     private string _eventLogWarning = string.Empty;
@@ -32,8 +37,10 @@ public partial class LoginLogsTabViewModel : ViewModelBase, IDisposable
     {
         // Tải cấu hình Telegram từ Settings
         var settings = SettingsService.Instance.Settings;
-        TelegramChatId = settings.TelegramChatId;
-        TelegramEnabled = settings.TelegramEnabled;
+        TelegramLinkCode = settings.TelegramLinkCode;
+        TelegramNeedsRelink = settings.TelegramEnabled && TelegramLinkCode.Length == 0;
+        TelegramEnabled = settings.TelegramEnabled && !TelegramNeedsRelink;
+        if (TelegramNeedsRelink) ActivityService.Instance.Add(ActivityService.Security, "Cảnh báo Telegram cần liên kết lại", false);
 
         // Tải logs lần đầu và bắt đầu Polling mỗi 10 giây
         RefreshLogs();
@@ -104,6 +111,8 @@ public partial class LoginLogsTabViewModel : ViewModelBase, IDisposable
                         }
                     }
                 }
+
+                HasNoLogs = targetLogs.Count == 0;
 
                 // Xử lý gửi thông báo Telegram cho các sự kiện đăng nhập mới
                 if (newLogs.Count > 0)
@@ -188,21 +197,14 @@ public partial class LoginLogsTabViewModel : ViewModelBase, IDisposable
             // Sắp xếp các sự kiện mới theo thời gian từ cũ đến mới để thông báo theo đúng trình tự
             var sortedEvents = newEvents.OrderBy(e => e.TimeCreated).ToList();
 
-            if (TelegramEnabled && !string.IsNullOrWhiteSpace(TelegramChatId))
+            if (TelegramEnabled)
             {
                 // Chạy tác vụ gửi Telegram ngầm, không block luồng UI
                 Task.Run(async () =>
                 {
                     foreach (var evt in sortedEvents)
                     {
-                        await TelegramService.Instance.SendAlertAsync(
-                            TelegramChatId,
-                            evt.Action,
-                            evt.Username,
-                            evt.IpAddress,
-                            evt.TimeCreated,
-                            evt.IsSuccess
-                        );
+                        await TelegramService.Instance.SendLoginAsync(TelegramLinkCode, evt);
                         // Delay nhẹ giữa các thông báo tránh bị Telegram rate limit
                         await Task.Delay(500);
                     }
@@ -212,40 +214,63 @@ public partial class LoginLogsTabViewModel : ViewModelBase, IDisposable
     }
 
     [RelayCommand]
-    private void SaveConfig()
+    private async Task LinkTelegramAsync()
     {
-        // Tự động bật nếu có Chat ID, tắt nếu trống
-        TelegramEnabled = !string.IsNullOrWhiteSpace(TelegramChatId);
+        string code = string.Concat(TelegramLinkInput.Where(c => !char.IsWhiteSpace(c))).ToUpperInvariant();
+        if (code.Length == 0)
+        {
+            await ShowMessageDialogAsync("Thiếu mã liên kết", "Nhắn @vps_cloudsun_bot để lấy mã.");
+            return;
+        }
 
-        var settings = SettingsService.Instance.Settings;
-        settings.TelegramEnabled = TelegramEnabled;
-        settings.TelegramChatId = TelegramChatId;
-        
-        SettingsService.Instance.SaveSettings();
-        
-        Logger.Info($"Đã lưu cấu hình thông báo Telegram. Trạng thái: {(TelegramEnabled ? "Bật" : "Tắt")}");
+        var result = await TelegramService.Instance.LinkAsync(code);
+        if (result != TelegramResult.Ok)
+        {
+            await ShowMessageDialogAsync("Chưa liên kết được", Describe(result));
+            return;
+        }
+
+        SaveTelegramLink(code);
+        TelegramLinkInput = string.Empty;
+        ActivityService.Instance.Add(ActivityService.Security, "Đã bật cảnh báo Telegram");
+        await ShowMessageDialogAsync("Đã liên kết", "Bot vừa gửi tin xác nhận cho bạn.");
     }
 
     [RelayCommand]
     private async Task TestTelegramAsync()
     {
-        if (string.IsNullOrWhiteSpace(TelegramChatId))
-        {
-            await ShowMessageDialogAsync("Lỗi Test", "Chưa cấu hình Chat ID. Vui lòng nhập Chat ID trước khi test.");
-            return;
-        }
-
-        bool success = await TelegramService.Instance.SendTestMessageAsync(TelegramChatId);
-        
-        if (success)
-        {
-            await ShowMessageDialogAsync("Gửi Test Thành Công", "Đã gửi tin nhắn test thành công! Vui lòng kiểm tra ứng dụng Telegram của bạn.");
-        }
-        else
-        {
-            await ShowMessageDialogAsync("Lỗi Gửi Test", "Gửi tin nhắn test thất bại! Vui lòng kiểm tra lại Chat ID hoặc kết nối mạng.");
-        }
+        var result = await TelegramService.Instance.SendTestAsync(TelegramLinkCode);
+        await ShowMessageDialogAsync(result == TelegramResult.Ok ? "Đã gửi tin test" : "Chưa gửi được tin test",
+            result == TelegramResult.Ok ? "Hãy kiểm tra Telegram của bạn." : Describe(result));
     }
+
+    [RelayCommand]
+    private void UnlinkTelegram()
+    {
+        TelegramLinkInput = TelegramLinkCode; // Lỡ bấm nhầm thì liên kết lại được ngay
+        SaveTelegramLink(string.Empty);
+        ActivityService.Instance.Add(ActivityService.Security, "Đã tắt cảnh báo Telegram");
+    }
+
+    private void SaveTelegramLink(string code)
+    {
+        TelegramLinkCode = code;
+        TelegramEnabled = code.Length > 0;
+        TelegramNeedsRelink = false;
+
+        var settings = SettingsService.Instance.Settings;
+        settings.TelegramLinkCode = code;
+        settings.TelegramEnabled = TelegramEnabled;
+        SettingsService.Instance.SaveSettings();
+    }
+
+    private static string Describe(TelegramResult result) => result switch
+    {
+        TelegramResult.BadCode => "Mã không đúng. Nhắn /start cho @vps_cloudsun_bot để lấy lại.",
+        TelegramResult.NotStarted => "Hãy mở @vps_cloudsun_bot, bỏ chặn nếu có, rồi bấm Start.",
+        TelegramResult.Busy => "Quá nhiều tin, hãy thử lại sau một phút.",
+        _ => "Không kết nối được máy chủ. Hãy kiểm tra mạng."
+    };
 
     private async Task ShowMessageDialogAsync(string title, string content)
     {

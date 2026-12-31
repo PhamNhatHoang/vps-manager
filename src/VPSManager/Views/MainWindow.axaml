@@ -1,72 +1,94 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:VPSManager.ViewModels"
-        xmlns:tabs="using:VPSManager.Views.Tabs"
-        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        mc:Ignorable="d" d:DesignWidth="380" d:DesignHeight="550"
-        Width="380" Height="550"
-        MinWidth="380" MinHeight="550"
+        xmlns:app="clr-namespace:VPSManager;assembly=VPSManager.Shared"
+        xmlns:views="using:VPSManager.Views"
+        xmlns:controls="clr-namespace:VPSManager.Controls;assembly=VPSManager.Shared"
+        Width="840" Height="580"
+        MinWidth="820" MinHeight="460"
         x:Class="VPSManager.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Icon="/Assets/app-logo.ico"
         Title="VPS Manager"
         WindowStartupLocation="CenterScreen"
-        Background="#F2F3F5"
-        x:CompileBindings="True">
+        Background="{StaticResource PageBrush}">
 
-  <Design.DataContext>
-    <vm:MainWindowViewModel/>
-  </Design.DataContext>
+  <Panel>
+    <Grid ColumnDefinitions="184,*">
 
-  <!-- CẤU TRÚC GIAO DIỆN CHÍNH -->
-  <Grid>
-    
-    <!-- KHU VỰC TAB CONTROL CHÍNH CHIẾM TOÀN BỘ DIỆN TÍCH -->
-    <TabControl Margin="2,4,2,4" Padding="0" Background="Transparent">
-      
-      <!-- TAB 1: VPS -->
-      <TabItem Header="VPS" FontSize="11" FontWeight="SemiBold" Height="32">
-        <tabs:VpsTabView DataContext="{Binding VpsTab}"/>
-      </TabItem>
+      <!-- MENU BÊN TRÁI -->
+      <Border Grid.Column="0" Background="{StaticResource SidebarBrush}">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="14,14,8,14">
+            <Image Source="/Assets/logo-96.png" Width="30" Height="30"/>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="VPS Manager" FontSize="12" FontWeight="SemiBold" Foreground="White"/>
+              <TextBlock Text="{x:Static app:Branding.Website}" FontSize="11" Foreground="{StaticResource SidebarMutedBrush}"/>
+            </StackPanel>
+          </StackPanel>
 
-      <!-- TAB 2: DOWNLOAD TOOLS -->
-      <TabItem Header="Download Tools" FontSize="11" FontWeight="SemiBold" Height="32">
-        <tabs:ToolsTabView DataContext="{Binding ToolsTab}"/>
-      </TabItem>
+          <StackPanel DockPanel.Dock="Bottom" Margin="8" Spacing="8">
+            <controls:UpdateBanner DataContext="{Binding Update}" IsVisible="{Binding IsAvailable}"/>
+            <!-- Chỉ hiện khi chạy thiếu quyền: phần lớn chức năng sẽ không hoạt động -->
+            <Border Classes="warning" IsVisible="{Binding !IsAdmin}">
+              <StackPanel Spacing="6">
+                <TextBlock Text="Đang thiếu quyền Admin." TextWrapping="Wrap"/>
+                <Button Classes="secondary" MinHeight="28" FontSize="12" HorizontalAlignment="Stretch"
+                        Padding="4,0" Content="Chạy quyền Admin" Command="{Binding RunAsAdminCommand}"/>
+              </StackPanel>
+            </Border>
+            <Border Background="{StaticResource SidebarHoverBrush}" CornerRadius="8" Padding="10,8">
+              <StackPanel Spacing="4">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                  <Ellipse Classes="dot" Classes.on="{Binding VpsTab.IsOnline}"/>
+                  <TextBlock Grid.Column="1" FontSize="12" FontWeight="SemiBold" Foreground="White"
+                             Text="{Binding VpsTab.IsOnline, Converter={x:Static views:StatusText.OnlineOffline}}"/>
+                  <TextBlock Grid.Column="2" FontSize="12" FontWeight="SemiBold" Foreground="White" Text="{Binding VpsTab.SystemTimeText}"/>
+                </Grid>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <TextBlock FontSize="11" Foreground="{StaticResource SidebarTextBrush}" Text="{Binding VpsTab.RdpPort, StringFormat=RDP {0}}"/>
+                  <TextBlock Grid.Column="1" FontSize="11" Foreground="{StaticResource SidebarMutedBrush}" Text="{Binding AppVersion}"/>
+                </Grid>
+              </StackPanel>
+            </Border>
+          </StackPanel>
 
-      <!-- TAB 3: SECURITY -->
-      <TabItem Header="Security" FontSize="11" FontWeight="SemiBold" Height="32">
-        <tabs:SecurityTabView DataContext="{Binding SecurityTab}"/>
-      </TabItem>
-
-      <!-- TAB 4: HISTORY -->
-      <TabItem Header="History" FontSize="11" FontWeight="SemiBold" Height="32">
-        <tabs:LoginLogsTabView DataContext="{Binding LoginLogsTab}"/>
-      </TabItem>
-      
-    </TabControl>
-
-    <!-- LỚP PHỦ HỘP THOẠI DIALOG (DIALOG OVERLAY) CHẠY TRÊN CÙNG -->
-    <Grid Name="DialogOverlay" IsVisible="False" Background="#A0000000" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
-      <Border Margin="24" MaxWidth="400" Padding="20" Background="#FFFFFF" BorderBrush="#E3E5E8" BorderThickness="1" CornerRadius="4" 
-              HorizontalAlignment="Center" VerticalAlignment="Center" BoxShadow="0 4 16 0 #20000000">
-        <StackPanel Spacing="16">
-          <TextBlock Name="DialogTitleText" Text="Xác nhận yêu cầu" FontSize="14" FontWeight="Bold" Foreground="#2E3338"/>
-          <TextBlock Name="DialogContentText" Text="Bạn có chắc chắn muốn thực hiện hành động này?" FontSize="12" Foreground="#4E5058" TextWrapping="Wrap" LineHeight="18"/>
-          
-          <Grid ColumnDefinitions="*,*" ColumnSpacing="16" Margin="0,8,0,0">
-            <Button Grid.Column="0" Name="CancelButton" Content="Hủy bỏ" Click="OnCancelDialogClick" FontSize="12"
-                    Background="#E3E5E8" Foreground="#2E3338" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" 
-                    VerticalContentAlignment="Center" Height="34"/>
-            <Button Grid.Column="1" Name="ConfirmButton" Content="Đồng ý" Click="OnConfirmDialogClick" FontSize="12"
-                    Background="#3B82F6" Foreground="#FFFFFF" FontWeight="SemiBold" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" 
-                    VerticalContentAlignment="Center" Height="34"/>
-          </Grid>
-        </StackPanel>
+          <!-- Thứ tự các mục khớp với enum AppPage -->
+          <ListBox Classes="nav" SelectionMode="AlwaysSelected" SelectedIndex="{Binding SelectedPageIndex}">
+            <ListBoxItem>
+              <StackPanel Orientation="Horizontal" Spacing="12">
+                <Path Classes="icon" Data="{StaticResource IconDashboard}"/>
+                <TextBlock Text="Tổng quan"/>
+              </StackPanel>
+            </ListBoxItem>
+            <ListBoxItem>
+              <StackPanel Orientation="Horizontal" Spacing="12">
+                <Path Classes="icon" Data="{StaticResource IconShield}"/>
+                <TextBlock Text="Bảo mật"/>
+              </StackPanel>
+            </ListBoxItem>
+            <ListBoxItem>
+              <StackPanel Orientation="Horizontal" Spacing="12">
+                <Path Classes="icon" Data="{StaticResource IconUser}"/>
+                <TextBlock Text="Tài khoản &amp; RDP"/>
+              </StackPanel>
+            </ListBoxItem>
+            <ListBoxItem>
+              <StackPanel Orientation="Horizontal" Spacing="12">
+                <Path Classes="icon" Data="{StaticResource IconHistory}"/>
+                <TextBlock Text="Lịch sử đăng nhập"/>
+              </StackPanel>
+            </ListBoxItem>
+          </ListBox>
+        </DockPanel>
       </Border>
+
+      <!-- NỘI DUNG TRANG (tạo khi mở lần đầu, xem MainWindow.axaml.cs) -->
+      <ContentControl Grid.Column="1" Name="PageHost"
+                      HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
     </Grid>
 
-  </Grid>
-
+    <views:CleanupOverlay DataContext="{Binding VpsTab.Cleanup}" IsVisible="{Binding IsOpen}"/>
+    <controls:DialogOverlay Name="Dialog"/>
+  </Panel>
 </Window>

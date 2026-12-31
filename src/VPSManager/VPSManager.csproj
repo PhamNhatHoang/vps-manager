@@ -18,8 +18,12 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <AvaloniaResource Include="Assets\**" />
-    <None Include="..\..\tools.json" Link="tools.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Chỉ nhúng file thật sự dùng để exe gọn nhẹ -->
+    <AvaloniaResource Include="Assets\app-logo.ico;Assets\logo-96.png;Assets\telegram-bot-qr.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\VPSManager.Shared\VPSManager.Shared.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -33,7 +37,6 @@
       <PrivateAssets Condition="'$(Configuration)' != 'Debug'">All</PrivateAssets>
     </PackageReference>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.1" />
-    <PackageReference Include="GrindCore.SharpCompress" Version="0.41.0" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="9.0.1" />
     <PackageReference Include="System.Diagnostics.EventLog" Version="9.0.1" />
   </ItemGroup>

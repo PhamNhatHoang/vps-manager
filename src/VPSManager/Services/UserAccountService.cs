@@ -100,7 +100,7 @@ public partial class UserAccountService
         error = string.Empty;
         if (!AdminService.Instance.IsRunningAsAdmin())
         {
-            error = "Yêu cầu quyền Administrator để thực hiện đổi tên.";
+            error = "Cần quyền Administrator.";
             return false;
         }
 
@@ -148,7 +148,7 @@ public partial class UserAccountService
         error = string.Empty;
         if (!AdminService.Instance.IsRunningAsAdmin())
         {
-            error = "Yêu cầu quyền Administrator để đổi mật khẩu.";
+            error = "Cần quyền Administrator.";
             return false;
         }
 
@@ -196,14 +196,14 @@ public partial class UserAccountService
     {
         return errorCode switch
         {
-            5 => "Từ chối truy cập (Access Denied). Vui lòng chạy ứng dụng bằng quyền Administrator.",
-            87 => "Tham số không hợp lệ (Invalid Parameter).",
-            1325 => "Mật khẩu mới vi phạm chính sách bảo mật mật khẩu của Windows (độ dài tối thiểu, độ phức tạp hoặc lịch sử đặt lại).",
-            2221 => "Không tìm thấy tên tài khoản người dùng này trên hệ thống.",
-            2224 => "Tên tài khoản này đã tồn tại trên máy tính.",
-            2226 => "Mật khẩu quá ngắn so với quy định bảo mật của Windows.",
-            2245 => "Mật khẩu không đáp ứng chính sách bảo mật mật khẩu của Windows (Windows Password Policy) về độ dài, độ phức tạp hoặc không được trùng các mật khẩu cũ gần đây.",
-            _ => $"Lỗi hệ thống Windows API (Mã lỗi: {errorCode})"
+            5 => "Cần quyền Administrator.",
+            87 => "Thông tin không hợp lệ.",
+            1325 => "Mật khẩu quá yếu hoặc trùng mật khẩu cũ.",
+            2221 => "Không tìm thấy tài khoản này.",
+            2224 => "Tên này đã có người dùng.",
+            2226 => "Mật khẩu quá ngắn.",
+            2245 => "Mật khẩu quá yếu hoặc trùng mật khẩu cũ.",
+            _ => $"Windows báo lỗi {errorCode}."
         };
     }
 }

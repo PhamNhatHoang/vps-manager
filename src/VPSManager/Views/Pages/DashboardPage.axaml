@@ -1,0 +1,217 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:VPSManager.ViewModels"
+             xmlns:models="using:VPSManager.Models"
+             xmlns:controls="using:VPSManager.Controls"
+             x:Class="VPSManager.Views.Pages.DashboardPage"
+             x:DataType="vm:VpsTabViewModel">
+  <ScrollViewer Name="Scroller" HorizontalScrollBarVisibility="Disabled">
+    <!-- Chiều cao đặt trong DashboardPage.axaml.cs để "Hoạt động gần đây" lấp đầy phần còn lại -->
+    <Grid Name="Layout" RowDefinitions="Auto,Auto,Auto,*" RowSpacing="10" Margin="16,14">
+
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center" DataContext="{Binding Background}">
+        <CheckBox Content="Chạy ngầm khi đóng" FontSize="12" MinHeight="24" IsChecked="{Binding RunInBackground}"
+                  ToolTip.Tip="Vẫn cảnh báo, chặn IP và dọn RAM"/>
+        <CheckBox Content="Khởi động cùng Windows" FontSize="12" MinHeight="24" IsChecked="{Binding StartWithWindows}" IsEnabled="{Binding !IsChanging}"
+                  ToolTip.Tip="Tự chạy ngầm sau khi đăng nhập"/>
+      </StackPanel>
+      <StackPanel>
+        <TextBlock Classes="pageTitle" Text="Tổng quan"/>
+        <TextBlock Classes="muted">
+          <Run Text="{Binding HostName, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding OsName, Mode=OneWay}"/>
+        </TextBlock>
+      </StackPanel>
+      </Grid>
+
+      <!-- MỨC SỬ DỤNG -->
+      <Grid Grid.Row="1" ColumnDefinitions="*,*,*" ColumnSpacing="10">
+        <Border Grid.Column="0" Classes="card" Padding="12,10">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+            <controls:UsageRing Width="48" Height="48" Value="{Binding CpuUsage}" IsHigh="{Binding IsCpuHigh}"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="6" Height="18">
+                <TextBlock Classes="muted" FontWeight="SemiBold" Text="CPU" VerticalAlignment="Center"/>
+                <Border Classes="pill high" Padding="8,1" IsVisible="{Binding IsCpuHigh}"><TextBlock Text="Cao"/></Border>
+              </StackPanel>
+              <TextBlock Classes="figure" Text="{Binding CpuUsage, StringFormat={}{0:0}%}"/>
+              <TextBlock Classes="muted" Text="{Binding CpuText}" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+          </Grid>
+        </Border>
+        <Border Grid.Column="1" Classes="card" Padding="12,10">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+            <controls:UsageRing Width="48" Height="48" Value="{Binding RamUsagePercentage}" IsHigh="{Binding IsRamHigh}"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="6" Height="18">
+                <TextBlock Classes="muted" FontWeight="SemiBold" Text="RAM" VerticalAlignment="Center"/>
+                <Border Classes="pill high" Padding="8,1" IsVisible="{Binding IsRamHigh}"><TextBlock Text="Cao"/></Border>
+              </StackPanel>
+              <TextBlock Classes="figure" Text="{Binding RamUsagePercentage, StringFormat={}{0:0}%}"/>
+              <TextBlock Classes="muted" Text="{Binding RamText}" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+          </Grid>
+        </Border>
+        <Border Grid.Column="2" Classes="card" Padding="12,10">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+            <controls:UsageRing Width="48" Height="48" Value="{Binding DiskUsagePercentage}" IsHigh="{Binding IsDiskHigh}"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="6" Height="18">
+                <TextBlock Classes="muted" FontWeight="SemiBold" Text="{Binding DiskTitle}" VerticalAlignment="Center"/>
+                <Border Classes="pill high" Padding="8,1" IsVisible="{Binding IsDiskHigh}"><TextBlock Text="Cao"/></Border>
+              </StackPanel>
+              <TextBlock Classes="figure" Text="{Binding DiskUsagePercentage, StringFormat={}{0:0}%}"/>
+              <TextBlock Classes="muted" Text="{Binding DiskText}" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+          </Grid>
+        </Border>
+      </Grid>
+
+      <Grid Grid.Row="2" ColumnDefinitions="*,*" ColumnSpacing="10">
+        <!-- THAO TÁC NHANH -->
+        <Border Classes="card">
+          <Grid RowDefinitions="Auto,Auto,*" RowSpacing="10">
+            <TextBlock Classes="cardTitle" Text="Thao tác nhanh"/>
+            <Grid Grid.Row="1" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="8">
+              <Button Grid.Row="0" Grid.Column="0" Classes="action" Command="{Binding ClearRamNowCommand}" ToolTip.Tip="Giải phóng RAM không dùng tới">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Border Classes="iconBox"><Path Classes="icon" Data="{StaticResource IconMemory}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                  <TextBlock Text="Tối ưu RAM"/>
+                </StackPanel>
+              </Button>
+              <Button Grid.Row="0" Grid.Column="1" Classes="action" Command="{Binding OptimizeCpuCommand}" ToolTip.Tip="Bật chế độ hiệu năng cao">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Border Classes="iconBox"><Path Classes="icon" Data="{StaticResource IconCpu}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                  <TextBlock Text="Tối ưu CPU"/>
+                </StackPanel>
+              </Button>
+              <Button Grid.Row="1" Grid.Column="0" Classes="action" Command="{Binding CleanTempCommand}" ToolTip.Tip="Quét và chọn file rác cần dọn">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Border Classes="iconBox"><Path Classes="icon" Data="{StaticResource IconTrash}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                  <TextBlock Text="Dọn temp"/>
+                </StackPanel>
+              </Button>
+              <Button Grid.Row="1" Grid.Column="1" Classes="action" Command="{Binding OpenTaskManagerCommand}" ToolTip.Tip="Mở Task Manager">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Border Classes="iconBox"><Path Classes="icon" Data="{StaticResource IconPulse}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                  <TextBlock Text="Task Manager"/>
+                </StackPanel>
+              </Button>
+              <Button Grid.Row="2" Grid.Column="0" Classes="action" Command="{Binding SyncTimeCommand}" ToolTip.Tip="Chỉnh giờ theo mạng">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Border Classes="iconBox"><Path Classes="icon" Data="{StaticResource IconHistory}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                  <TextBlock Text="Đồng bộ giờ"/>
+                </StackPanel>
+              </Button>
+              <Button Grid.Row="2" Grid.Column="1" Classes="action restart" Command="{Binding RestartVpsCommand}" ToolTip.Tip="Hỏi lại trước khi khởi động">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Border Classes="iconBox"><Path Classes="icon" Data="{StaticResource IconPower}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                  <TextBlock Text="Khởi động lại"/>
+                </StackPanel>
+              </Button>
+            </Grid>
+            <Border Grid.Row="2" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,0">
+              <Grid ColumnDefinitions="*,96" ColumnSpacing="10" VerticalAlignment="Center">
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Classes="cardTitle" Text="Tự dọn RAM"/>
+                  <TextBlock Classes="muted" Text="{Binding ClearRamStatus}" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+                <ComboBox Grid.Column="1" ItemsSource="{Binding ClearRamIntervals}" SelectedItem="{Binding SelectedIntervalItem}"
+                          HorizontalAlignment="Stretch" VerticalAlignment="Center">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:RamIntervalItem">
+                      <TextBlock Text="{Binding Display}"/>
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </Grid>
+            </Border>
+          </Grid>
+        </Border>
+
+        <!-- MÁY CHỦ -->
+        <Border Grid.Column="1" Classes="card">
+          <Grid RowDefinitions="Auto,*" RowSpacing="4">
+            <TextBlock Classes="cardTitle" Text="Máy chủ"/>
+            <!-- Các dòng chia đều chiều cao nên khung luôn đầy, không thừa khoảng trống ở đáy -->
+            <UniformGrid Grid.Row="1" Columns="1">
+            <Border Padding="0,3">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" VerticalAlignment="Center">
+                <TextBlock Classes="body" Foreground="{StaticResource MutedBrush}" Text="Hostname"/>
+                <TextBlock Grid.Column="1" Classes="body" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" HorizontalAlignment="Right"
+                           Text="{Binding HostName}" ToolTip.Tip="{Binding HostName}" TextTrimming="CharacterEllipsis"/>
+              </Grid>
+            </Border>
+            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,3">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" VerticalAlignment="Center">
+                <TextBlock Classes="body" Foreground="{StaticResource MutedBrush}" Text="Hệ điều hành"/>
+                <TextBlock Grid.Column="1" Classes="body" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" HorizontalAlignment="Right"
+                           Text="{Binding OsName}" ToolTip.Tip="{Binding OsName}" TextTrimming="CharacterEllipsis"/>
+              </Grid>
+            </Border>
+            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,3">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" VerticalAlignment="Center">
+                <TextBlock Classes="body" Foreground="{StaticResource MutedBrush}" Text="Tài khoản"/>
+                <TextBlock Grid.Column="1" Classes="body" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" HorizontalAlignment="Right"
+                           Text="{Binding UserName}" ToolTip.Tip="{Binding UserName}" TextTrimming="CharacterEllipsis"/>
+              </Grid>
+            </Border>
+            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,3">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" VerticalAlignment="Center">
+                <TextBlock Classes="body" Foreground="{StaticResource MutedBrush}" Text="Cổng RDP"/>
+                <TextBlock Grid.Column="1" Classes="body" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" HorizontalAlignment="Right"
+                           Text="{Binding RdpPort}" ToolTip.Tip="{Binding RdpPort}" TextTrimming="CharacterEllipsis"/>
+              </Grid>
+            </Border>
+            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,3">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" VerticalAlignment="Center">
+                <TextBlock Classes="body" Foreground="{StaticResource MutedBrush}" Text="Đã chạy"/>
+                <TextBlock Grid.Column="1" Classes="body" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" HorizontalAlignment="Right"
+                           Text="{Binding UptimeText}" ToolTip.Tip="{Binding UptimeText}" TextTrimming="CharacterEllipsis"/>
+              </Grid>
+            </Border>
+            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,3">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" VerticalAlignment="Center">
+                <TextBlock Classes="body" Foreground="{StaticResource MutedBrush}" Text="Múi giờ"/>
+                <TextBlock Grid.Column="1" Classes="body" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" HorizontalAlignment="Right"
+                           Text="{Binding TimeZoneText}" ToolTip.Tip="{Binding TimeZoneText}" TextTrimming="CharacterEllipsis"/>
+              </Grid>
+            </Border>
+            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,3">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" VerticalAlignment="Center">
+                <TextBlock Classes="body" Foreground="{StaticResource MutedBrush}" Text="Giờ hệ thống"/>
+                <TextBlock Grid.Column="1" Classes="body" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" HorizontalAlignment="Right"
+                           Text="{Binding SystemTimeText}" ToolTip.Tip="{Binding SystemTimeText}" TextTrimming="CharacterEllipsis"/>
+              </Grid>
+            </Border>
+            </UniformGrid>
+          </Grid>
+        </Border>
+      </Grid>
+
+      <!-- HOẠT ĐỘNG GẦN ĐÂY -->
+      <Border Grid.Row="3" Classes="card">
+        <Grid RowDefinitions="Auto,*" RowSpacing="8">
+          <TextBlock Classes="cardTitle" Text="Hoạt động gần đây"/>
+          <TextBlock Grid.Row="1" Classes="muted" Text="Chưa có hoạt động nào." IsVisible="{Binding !Activities.Count}"/>
+          <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl ItemsSource="{Binding Activities}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="models:ActivityItem">
+                  <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,5,14,5">
+                    <Grid ColumnDefinitions="Auto,*,80,44" ColumnSpacing="10">
+                      <Ellipse Classes="dot" Classes.on="{Binding IsSuccess}"/>
+                      <TextBlock Grid.Column="1" Classes="body" Text="{Binding Title}" ToolTip.Tip="{Binding Title}" TextTrimming="CharacterEllipsis"/>
+                      <TextBlock Grid.Column="2" Classes="muted" Text="{Binding Category}" VerticalAlignment="Center"/>
+                      <TextBlock Grid.Column="3" Classes="muted" Text="{Binding TimeText}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+    </Grid>
+  </ScrollViewer>
+</UserControl>

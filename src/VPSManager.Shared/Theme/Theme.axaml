@@ -1,0 +1,293 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!--
+    Giao diện chung. Cố ý phẳng: không đổ bóng, không trong suốt, không hiệu ứng chuyển động,
+    để vẽ nhẹ và nét trên VPS yếu khi kết nối qua RDP.
+  -->
+  <Styles.Resources>
+    <SolidColorBrush x:Key="SidebarBrush" Color="#0B1F4B"/>
+    <SolidColorBrush x:Key="SidebarHoverBrush" Color="#16306B"/>
+    <SolidColorBrush x:Key="SidebarTextBrush" Color="#C3CFEA"/>
+    <SolidColorBrush x:Key="SidebarMutedBrush" Color="#8FA1CC"/>
+    <SolidColorBrush x:Key="PageBrush" Color="#F3F5F9"/>
+    <SolidColorBrush x:Key="CardBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="LineBrush" Color="#DDE2EC"/>
+    <SolidColorBrush x:Key="InkBrush" Color="#141C2E"/>
+    <SolidColorBrush x:Key="BodyBrush" Color="#3D475C"/>
+    <SolidColorBrush x:Key="MutedBrush" Color="#5F6A80"/>
+    <SolidColorBrush x:Key="AccentBrush" Color="#0B57E3"/>
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="#0947BA"/>
+    <SolidColorBrush x:Key="DangerBrush" Color="#C62828"/>
+    <SolidColorBrush x:Key="DangerHoverBrush" Color="#A31F1F"/>
+    <SolidColorBrush x:Key="GoodBrush" Color="#157347"/>
+
+    <!-- Ghi đè màu ô nhập của FluentTheme -->
+    <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#6B768C"/>
+    <SolidColorBrush x:Key="TextControlBorderBrush" Color="#97A3B8"/>
+    <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#97A3B8"/>
+
+    <!-- Icon nét đơn, vẽ trên khung 20x20 -->
+    <StreamGeometry x:Key="IconDashboard">M3,3 H8.5 V8.5 H3 Z M11.5,3 H17 V8.5 H11.5 Z M3,11.5 H8.5 V17 H3 Z M11.5,11.5 H17 V17 H11.5 Z</StreamGeometry>
+    <StreamGeometry x:Key="IconShield">M10,2.5 L16.5,5 V9.5 C16.5,13.5 13.8,16.3 10,17.5 C6.2,16.3 3.5,13.5 3.5,9.5 V5 Z</StreamGeometry>
+    <StreamGeometry x:Key="IconUser">M10,10 A3.5,3.5 0 1 0 10,3 A3.5,3.5 0 1 0 10,10 Z M3.5,17 C3.5,13.8 6.2,12.5 10,12.5 C13.8,12.5 16.5,13.8 16.5,17</StreamGeometry>
+    <StreamGeometry x:Key="IconHistory">M10,17.5 A7.5,7.5 0 1 0 10,2.5 A7.5,7.5 0 1 0 10,17.5 Z M10,6 V10 L13,12</StreamGeometry>
+    <StreamGeometry x:Key="IconMemory">M3,6 H17 V14 H3 Z M6,6 V3.5 M10,6 V3.5 M14,6 V3.5 M6,16.5 V14 M10,16.5 V14 M14,16.5 V14</StreamGeometry>
+    <StreamGeometry x:Key="IconCpu">M5.5,5.5 H14.5 V14.5 H5.5 Z M8.5,8.5 H11.5 V11.5 H8.5 Z M8,5.5 V3 M12,5.5 V3 M8,17 V14.5 M12,17 V14.5 M3,8 H5.5 M3,12 H5.5 M14.5,8 H17 M14.5,12 H17</StreamGeometry>
+    <StreamGeometry x:Key="IconTrash">M3.5,5.5 H16.5 M7.5,5.5 V3.5 H12.5 V5.5 M5,5.5 L6,17 H14 L15,5.5 M8.5,8.5 V14 M11.5,8.5 V14</StreamGeometry>
+    <StreamGeometry x:Key="IconPulse">M2.5,10 H6 L8.5,4 L11.5,16 L14,10 H17.5</StreamGeometry>
+    <StreamGeometry x:Key="IconPower">M10,3 V10 M6,5.2 A6.5,6.5 0 1 0 14,5.2</StreamGeometry>
+    <StreamGeometry x:Key="IconDownload">M10,3 V12.5 M6,9 L10,13 L14,9 M3.5,16.5 H16.5</StreamGeometry>
+  </Styles.Resources>
+
+  <!-- Segoe UI hiển thị nét qua RDP -->
+  <Style Selector="TextBlock">
+    <Setter Property="FontFamily" Value="Segoe UI, Inter, Arial, sans-serif"/>
+  </Style>
+  <Style Selector=":is(TemplatedControl)">
+    <Setter Property="FontFamily" Value="Segoe UI, Inter, Arial, sans-serif"/>
+  </Style>
+
+  <!-- Chữ -->
+  <Style Selector="TextBlock.pageTitle">
+    <Setter Property="FontSize" Value="18"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="Foreground" Value="{StaticResource InkBrush}"/>
+  </Style>
+  <Style Selector="TextBlock.cardTitle">
+    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="Foreground" Value="{StaticResource InkBrush}"/>
+  </Style>
+  <Style Selector="TextBlock.body">
+    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="Foreground" Value="{StaticResource BodyBrush}"/>
+  </Style>
+  <Style Selector="TextBlock.muted">
+    <Setter Property="FontSize" Value="11"/>
+    <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+  </Style>
+  <Style Selector="TextBlock.figure">
+    <Setter Property="FontSize" Value="20"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="Foreground" Value="{StaticResource InkBrush}"/>
+  </Style>
+
+  <Style Selector="TextBlock.good">
+    <Setter Property="Foreground" Value="{StaticResource GoodBrush}"/>
+  </Style>
+  <Style Selector="TextBlock.bad">
+    <Setter Property="Foreground" Value="{StaticResource DangerBrush}"/>
+  </Style>
+
+  <!-- Khung nội dung -->
+  <Style Selector="Border.card">
+    <Setter Property="Background" Value="{StaticResource CardBrush}"/>
+    <Setter Property="BorderBrush" Value="{StaticResource LineBrush}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="8"/>
+    <Setter Property="Padding" Value="12"/>
+  </Style>
+  <Style Selector="Border.warning">
+    <Setter Property="Background" Value="#FFF6DD"/>
+    <Setter Property="BorderBrush" Value="#EBCB73"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="8"/>
+    <Setter Property="Padding" Value="10,6"/>
+  </Style>
+  <Style Selector="Border.warning TextBlock">
+    <Setter Property="Foreground" Value="#6E4B00"/>
+    <Setter Property="FontSize" Value="11"/>
+  </Style>
+
+  <!-- Nhãn trạng thái: mặc định là tắt, thêm class "on" khi bật -->
+  <Style Selector="Border.pill">
+    <Setter Property="Background" Value="#E9ECF2"/>
+    <Setter Property="CornerRadius" Value="10"/>
+    <Setter Property="Padding" Value="8,1"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <Style Selector="Border.pill > TextBlock">
+    <Setter Property="FontSize" Value="11"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="Foreground" Value="#4B5568"/>
+  </Style>
+  <Style Selector="Border.pill.on">
+    <Setter Property="Background" Value="#DDF3E6"/>
+  </Style>
+  <Style Selector="Border.pill.on > TextBlock">
+    <Setter Property="Foreground" Value="#0F5C37"/>
+  </Style>
+
+  <Style Selector="Border.pill.high">
+    <Setter Property="Background" Value="#FBE3E3"/>
+  </Style>
+  <Style Selector="Border.pill.high > TextBlock">
+    <Setter Property="Foreground" Value="#A31F1F"/>
+  </Style>
+
+  <!-- Chấm trạng thái: đỏ, thêm class "on" thì xanh -->
+  <Style Selector="Ellipse.dot">
+    <Setter Property="Width" Value="8"/>
+    <Setter Property="Height" Value="8"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="Fill" Value="#D93A3A"/>
+  </Style>
+  <Style Selector="Ellipse.dot.on">
+    <Setter Property="Fill" Value="#2EAE6B"/>
+  </Style>
+
+  <!-- Icon -->
+  <Style Selector="Path.icon">
+    <Setter Property="Width" Value="20"/>
+    <Setter Property="Height" Value="20"/>
+    <Setter Property="Stretch" Value="None"/>
+    <Setter Property="StrokeThickness" Value="1.6"/>
+    <Setter Property="StrokeJoin" Value="Round"/>
+    <Setter Property="StrokeLineCap" Value="Round"/>
+    <Setter Property="Stroke" Value="{StaticResource MutedBrush}"/>
+  </Style>
+
+  <!-- Nút bấm -->
+  <Style Selector="Button">
+    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="MinHeight" Value="30"/>
+    <Setter Property="Padding" Value="12,0"/>
+    <Setter Property="CornerRadius" Value="6"/>
+    <Setter Property="HorizontalContentAlignment" Value="Center"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+  </Style>
+  <Style Selector="Button.primary">
+    <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
+    <Setter Property="Foreground" Value="White"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+  </Style>
+  <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource AccentHoverBrush}"/>
+    <Setter Property="Foreground" Value="White"/>
+  </Style>
+  <Style Selector="Button.danger">
+    <Setter Property="Background" Value="{StaticResource DangerBrush}"/>
+    <Setter Property="Foreground" Value="White"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+  </Style>
+  <Style Selector="Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.danger:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource DangerHoverBrush}"/>
+    <Setter Property="Foreground" Value="White"/>
+  </Style>
+  <Style Selector="Button.secondary">
+    <Setter Property="Background" Value="White"/>
+    <Setter Property="Foreground" Value="{StaticResource InkBrush}"/>
+    <Setter Property="BorderBrush" Value="#C4CCDA"/>
+    <Setter Property="BorderThickness" Value="1"/>
+  </Style>
+  <Style Selector="Button.secondary:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.secondary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="#EDF1F8"/>
+    <Setter Property="Foreground" Value="{StaticResource InkBrush}"/>
+    <Setter Property="BorderBrush" Value="#A9B4C8"/>
+  </Style>
+  <Style Selector="Button.link">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+    <Setter Property="FontSize" Value="11"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="MinHeight" Value="22"/>
+    <Setter Property="Padding" Value="8,0"/>
+  </Style>
+  <Style Selector="Button.link:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.link:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="#E6EEFD"/>
+    <Setter Property="Foreground" Value="{StaticResource AccentHoverBrush}"/>
+  </Style>
+
+  <!-- Nút thao tác nhanh: icon + tên -->
+  <Style Selector="Button.action">
+    <Setter Property="Background" Value="White"/>
+    <Setter Property="Foreground" Value="{StaticResource InkBrush}"/>
+    <Setter Property="BorderBrush" Value="{StaticResource LineBrush}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="8"/>
+    <Setter Property="Height" Value="40"/>
+    <Setter Property="Padding" Value="7,0"/>
+    <Setter Property="HorizontalAlignment" Value="Stretch"/>
+    <Setter Property="HorizontalContentAlignment" Value="Left"/>
+  </Style>
+  <Style Selector="Button.action:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.action:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="#F1F5FD"/>
+    <Setter Property="Foreground" Value="{StaticResource InkBrush}"/>
+    <Setter Property="BorderBrush" Value="#A9B4C8"/>
+  </Style>
+  <Style Selector="Button.action Border.iconBox">
+    <Setter Property="Width" Value="26"/>
+    <Setter Property="Height" Value="26"/>
+    <Setter Property="CornerRadius" Value="6"/>
+    <Setter Property="Background" Value="#E6EEFD"/>
+  </Style>
+  <Style Selector="Button.action TextBlock">
+    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <Style Selector="Button.action Path.icon">
+    <Setter Property="Stroke" Value="{StaticResource AccentBrush}"/>
+  </Style>
+  <Style Selector="Button.action.restart Border.iconBox">
+    <Setter Property="Background" Value="#FBE3E3"/>
+  </Style>
+  <Style Selector="Button.action.restart Path.icon">
+    <Setter Property="Stroke" Value="{StaticResource DangerBrush}"/>
+  </Style>
+  <Style Selector="Button.action.restart TextBlock">
+    <Setter Property="Foreground" Value="{StaticResource DangerBrush}"/>
+  </Style>
+
+  <!-- Ô nhập -->
+  <Style Selector="TextBox">
+    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="MinHeight" Value="30"/>
+    <Setter Property="CornerRadius" Value="6"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+  </Style>
+  <Style Selector="ComboBox">
+    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="MinHeight" Value="30"/>
+    <Setter Property="CornerRadius" Value="6"/>
+  </Style>
+
+  <!-- Menu bên trái -->
+  <Style Selector="ListBox.nav">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Padding" Value="0"/>
+  </Style>
+  <Style Selector="ListBox.nav > ListBoxItem">
+    <Setter Property="Padding" Value="10,0"/>
+    <Setter Property="Height" Value="34"/>
+    <Setter Property="Margin" Value="8,1"/>
+    <Setter Property="CornerRadius" Value="6"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+  </Style>
+  <Style Selector="ListBox.nav > ListBoxItem TextBlock">
+    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="Foreground" Value="{StaticResource SidebarTextBrush}"/>
+  </Style>
+  <Style Selector="ListBox.nav > ListBoxItem Path.icon">
+    <Setter Property="Stroke" Value="{StaticResource SidebarTextBrush}"/>
+  </Style>
+  <!-- Tiêu đề nhóm trong menu -->
+  <Style Selector="ListBox.nav > ListBoxItem TextBlock.header">
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="Foreground" Value="White"/>
+  </Style>
+  <Style Selector="ListBox.nav > ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource SidebarHoverBrush}"/>
+  </Style>
+  <Style Selector="ListBox.nav > ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
+  </Style>
+  <Style Selector="ListBox.nav > ListBoxItem:selected TextBlock">
+    <Setter Property="Foreground" Value="White"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+  </Style>
+  <Style Selector="ListBox.nav > ListBoxItem:selected Path.icon">
+    <Setter Property="Stroke" Value="White"/>
+  </Style>
+</Styles>

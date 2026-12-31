@@ -1,63 +1,67 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
 using System.Threading.Tasks;
 using Avalonia.Controls;
-using Avalonia.Interactivity;
+using VPSManager.ViewModels;
+using VPSManager.Views.Pages;
 
 namespace VPSManager.Views;
 
 public partial class MainWindow : Window
 {
-    private TaskCompletionSource<bool>? _confirmTcs;
+    private readonly Dictionary<AppPage, Control> _pages = new();
+    private MainWindowViewModel? _viewModel;
 
     public MainWindow()
     {
         InitializeComponent();
     }
 
-    // Hàm gọi hiển thị hộp thoại xác nhận tuỳ chỉnh, AOT-friendly hoàn toàn
-    public Task<bool> ShowConfirmDialog(string title, string content)
+    protected override void OnDataContextChanged(EventArgs e)
     {
-        _confirmTcs = new TaskCompletionSource<bool>();
-        
-        DialogTitleText.Text = title;
-        DialogContentText.Text = content;
+        base.OnDataContextChanged(e);
 
-        var cancelButton = this.FindControl<Button>("CancelButton");
-        var confirmButton = this.FindControl<Button>("ConfirmButton");
-        if (cancelButton != null) cancelButton.IsVisible = true;
-        if (confirmButton != null) confirmButton.Content = "Đồng ý";
-        
-        DialogOverlay.IsVisible = true;
-        
-        return _confirmTcs.Task;
+        if (_viewModel != null) _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        _viewModel = DataContext as MainWindowViewModel;
+        _pages.Clear();
+        if (_viewModel == null) return;
+
+        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        ShowSelectedPage(_viewModel);
     }
 
-    // Hàm hiển thị hộp thoại thông báo đơn giản (chỉ có nút OK), AOT-friendly
-    public Task<bool> ShowMessageDialog(string title, string content)
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        _confirmTcs = new TaskCompletionSource<bool>();
-        
-        DialogTitleText.Text = title;
-        DialogContentText.Text = content;
-
-        var cancelButton = this.FindControl<Button>("CancelButton");
-        var confirmButton = this.FindControl<Button>("ConfirmButton");
-        if (cancelButton != null) cancelButton.IsVisible = false;
-        if (confirmButton != null) confirmButton.Content = "OK";
-        
-        DialogOverlay.IsVisible = true;
-        
-        return _confirmTcs.Task;
+        if (e.PropertyName == nameof(MainWindowViewModel.SelectedPageIndex) && _viewModel != null)
+        {
+            ShowSelectedPage(_viewModel);
+        }
     }
 
-    private void OnConfirmDialogClick(object? sender, RoutedEventArgs e)
+    // Trang chỉ được tạo khi mở lần đầu để tiết kiệm RAM và khởi động nhanh, sau đó giữ lại dùng tiếp
+    private void ShowSelectedPage(MainWindowViewModel vm)
     {
-        DialogOverlay.IsVisible = false;
-        _confirmTcs?.TrySetResult(true);
+        var page = (AppPage)vm.SelectedPageIndex;
+        if (!Enum.IsDefined(page)) return;
+
+        if (!_pages.TryGetValue(page, out var view))
+        {
+            view = page switch
+            {
+                AppPage.Security => new SecurityPage { DataContext = vm },
+                AppPage.Account => new AccountPage { DataContext = vm.VpsTab },
+                AppPage.LoginHistory => new LoginHistoryPage { DataContext = vm.LoginLogsTab },
+                _ => new DashboardPage { DataContext = vm.VpsTab }
+            };
+            _pages[page] = view;
+        }
+
+        PageHost.Content = view;
     }
 
-    private void OnCancelDialogClick(object? sender, RoutedEventArgs e)
-    {
-        DialogOverlay.IsVisible = false;
-        _confirmTcs?.TrySetResult(false);
-    }
+    // Các ViewModel gọi hộp thoại qua hai hàm này
+    public Task<bool> ShowConfirmDialog(string title, string content) => Dialog.ShowConfirm(title, content);
+
+    public Task<bool> ShowMessageDialog(string title, string content) => Dialog.ShowMessage(title, content);
 }

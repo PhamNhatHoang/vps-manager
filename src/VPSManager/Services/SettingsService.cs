@@ -44,7 +44,7 @@ public class SettingsService
                 {
                     _currentSettings = rawSettings;
                     // Giải mã các trường nhạy cảm
-                    _currentSettings.TelegramChatId = Decrypt(_currentSettings.TelegramChatId);
+                    _currentSettings.TelegramLinkCode = Decrypt(_currentSettings.TelegramLinkCode);
                     return;
                 }
             }
@@ -58,7 +58,7 @@ public class SettingsService
         _currentSettings = new AppSettings
         {
             TelegramEnabled = false,
-            TelegramChatId = string.Empty,
+            TelegramLinkCode = string.Empty,
             ClearRamEnabled = false,
             ClearRamIntervalMinutes = 15,
             LastProcessedEventRecordId = 0,
@@ -81,12 +81,18 @@ public class SettingsService
             var settingsToSave = new AppSettings
             {
                 TelegramEnabled = _currentSettings.TelegramEnabled,
-                TelegramChatId = Encrypt(_currentSettings.TelegramChatId),
+                TelegramLinkCode = Encrypt(_currentSettings.TelegramLinkCode),
                 ClearRamEnabled = _currentSettings.ClearRamEnabled,
                 ClearRamIntervalMinutes = _currentSettings.ClearRamIntervalMinutes,
                 LastProcessedEventRecordId = _currentSettings.LastProcessedEventRecordId,
                 LastProcessedSuccessRecordId = _currentSettings.LastProcessedSuccessRecordId,
-                LastProcessedFailureRecordId = _currentSettings.LastProcessedFailureRecordId
+                LastProcessedFailureRecordId = _currentSettings.LastProcessedFailureRecordId,
+                RunInBackground = _currentSettings.RunInBackground,
+                StartWithWindows = _currentSettings.StartWithWindows,
+                AutoBlockIpEnabled = _currentSettings.AutoBlockIpEnabled,
+                MaxFailedAttemptsBeforeBlock = _currentSettings.MaxFailedAttemptsBeforeBlock,
+                WhitelistOnlyEnabled = _currentSettings.WhitelistOnlyEnabled,
+                WhitelistIps = _currentSettings.WhitelistIps
             };
 
             string json = JsonSerializer.Serialize(settingsToSave, AppJsonSerializerContext.Default.AppSettings);

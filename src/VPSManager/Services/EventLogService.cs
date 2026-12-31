@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.Eventing.Reader;
 using System.Linq;
+using System.Net;
 using System.Text.RegularExpressions;
 using System.IO;
 using VPSManager.Models;
@@ -139,22 +140,8 @@ public class EventLogService
                 {
                     using (record)
                     {
-                        string xml = record.ToXml();
-
-                        string rawUser = ExtractXmlValue(xml, TargetUserRegex);
-                        if (rawUser.Contains('\\'))
-                        {
-                            rawUser = rawUser.Split('\\')[^1];
-                        }
                         // Bỏ qua tài khoản hệ thống
-                        if (string.IsNullOrEmpty(rawUser) || rawUser == "-" || rawUser == "$")
-                            continue;
-
-                        string ip = ExtractXmlValue(xml, IpAddressRegex);
-                        if (string.IsNullOrEmpty(ip) || ip.Trim() == "-" || ip == "127.0.0.1" || ip == "::1")
-                        {
-                            ip = "Không rõ";
-                        }
+                        if (ParseFailedLogin(record) is not var (rawUser, ip)) continue;
 
                         logs.Add(new LoginLogItem(
                             TimeCreated: record.TimeCreated ?? DateTime.Now,
@@ -170,7 +157,7 @@ public class EventLogService
             }
             catch (UnauthorizedAccessException)
             {
-                string msg = "Security Log: Không có quyền truy cập (cần chạy Admin)";
+                string msg = "Cần quyền Administrator.";
                 warnings.Add(msg);
                 Utilities.Logger.Warn(msg);
             }
@@ -196,6 +183,73 @@ public class EventLogService
         }
 
         return logs;
+    }
+
+    /// <summary>
+    /// Đọc các lần đăng nhập sai mới hơn bản ghi <paramref name="lastRecordId"/> và không cũ hơn <paramref name="since"/>.
+    /// Trả về cả ID bản ghi mới nhất để lần sau đọc tiếp từ đó.
+    /// </summary>
+    public (List<FailedLogin> Logins, long LastRecordId) ReadFailedLogins(DateTime since, long lastRecordId)
+    {
+        var logins = new List<FailedLogin>();
+        long newestId = lastRecordId;
+        var query = new EventLogQuery("Security", PathType.LogName, "*[System[(EventID=4625)]]") { ReverseDirection = true };
+        using var reader = new EventLogReader(query);
+
+        bool isNewest = true;
+        while (reader.ReadEvent() is { } record)
+        {
+            using (record)
+            {
+                long id = record.RecordId ?? 0;
+                DateTime time = record.TimeCreated ?? DateTime.Now;
+                if (id == lastRecordId || time < since) break;
+                if (isNewest) newestId = id;
+                isNewest = false;
+
+                if (ParseFailedLogin(record) is var (_, ip) && ip != UnknownIp) logins.Add(new FailedLogin(id, time, ip));
+            }
+        }
+        return (logins, newestId);
+    }
+
+    /// <summary>IP của 200 lần đăng nhập RDP thành công gần nhất.</summary>
+    public HashSet<IPAddress> GetSuccessfulLoginIps()
+    {
+        var ips = new HashSet<IPAddress>();
+        try
+        {
+            var query = new EventLogQuery("Microsoft-Windows-TerminalServices-LocalSessionManager/Operational", PathType.LogName,
+                "*[System[(EventID=21 or EventID=25)]]") { ReverseDirection = true };
+            using var reader = new EventLogReader(query);
+            for (int i = 0; i < 200 && reader.ReadEvent() is { } record; i++)
+            {
+                using (record)
+                {
+                    if (IPAddress.TryParse(ExtractXmlValue(record.ToXml(), AddressRegex), out var address)) ips.Add(address);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Utilities.Logger.Warn($"Không đọc được lịch sử đăng nhập thành công: {ex.Message}");
+        }
+        return ips;
+    }
+
+    private const string UnknownIp = "Không rõ";
+
+    /// <summary>Trả về null nếu bản ghi không có tên tài khoản.</summary>
+    private static (string User, string Ip)? ParseFailedLogin(EventRecord record)
+    {
+        string xml = record.ToXml();
+        string user = ExtractXmlValue(xml, TargetUserRegex);
+        if (user.Contains('\\')) user = user.Split('\\')[^1];
+        if (string.IsNullOrEmpty(user) || user == "-" || user == "$") return null;
+
+        string ip = ExtractXmlValue(xml, IpAddressRegex);
+        if (string.IsNullOrEmpty(ip) || ip == "-" || ip == "127.0.0.1" || ip == "::1") ip = UnknownIp;
+        return (user, ip);
     }
 
     private static string ExtractXmlValue(string xml, Regex regex)

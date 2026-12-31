@@ -1,21 +1,30 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using VPSManager.Services;
+using VPSManager.Updates;
 
 namespace VPSManager.ViewModels;
+
+/// <summary>Thứ tự phải khớp với các mục menu trong MainWindow.axaml.</summary>
+public enum AppPage
+{
+    Dashboard,
+    Security,
+    Account,
+    LoginHistory
+}
 
 public partial class MainWindowViewModel : ViewModelBase
 {
     [ObservableProperty] private bool _isAdmin;
-    [ObservableProperty] private string _appVersion = "v1.0.0";
+    [ObservableProperty] private int _selectedPageIndex;
 
-    public string AdminStatusText => IsAdmin ? "Administrator (Toàn quyền)" : "Người Dùng Thường (Hạn chế)";
-    public string AdminStatusColor => IsAdmin ? "#28A745" : "#DC3545";
+    public string AppVersion => UpdateService.AppVersionText;
 
     public VpsTabViewModel VpsTab { get; }
     public SecurityTabViewModel SecurityTab { get; }
     public LoginLogsTabViewModel LoginLogsTab { get; }
-    public ToolsTabViewModel ToolsTab { get; }
+    public UpdateViewModel Update { get; }
 
     public MainWindowViewModel()
     {
@@ -23,12 +32,9 @@ public partial class MainWindowViewModel : ViewModelBase
         VpsTab = new VpsTabViewModel();
         SecurityTab = new SecurityTabViewModel();
         LoginLogsTab = new LoginLogsTabViewModel();
-        ToolsTab = new ToolsTabViewModel();
+        Update = new UpdateViewModel(new UpdateService("VPSManager.exe"), () => VpsTab.Cleanup.IsBusy);
     }
 
     [RelayCommand]
-    private void RunAsAdmin()
-    {
-        AdminService.Instance.RestartAsAdmin();
-    }
+    private void RunAsAdmin() => AdminService.Instance.RestartAsAdmin();
 }
