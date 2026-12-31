@@ -4,132 +4,132 @@
     "Description": "Tự động treo đệ tử, Buff hồi sinh, Buff đậu thần",
     "FileName": "NRO.Auto.UpDeTu.rar",
     "OutputFolderName": "[NRO] Auto UpDeTu",
-    "Category": "NRO Teamobi / Auto NRO"
+    "Category": "Server Teamobi / Auto NRO"
   },
   {
     "Name": "MVBT MHBT KILIS",
     "Description": "Tự động đánh quái MVBT > MHBT > KILIS hoặc GTL",
     "FileName": "NRO.Auto.Special.1.rar",
     "OutputFolderName": "[NRO] Auto Special 1",
-    "Category": "NRO Teamobi / Auto NRO"
+    "Category": "Server Teamobi / Auto NRO"
   },
   {
     "Name": "UP SET KICH HOẠT",
     "Description": "Tự động đánh quái treo set kích hoạt, mua/bán/vứt, . . .",
     "FileName": "NRO.Auto.UpSKH.rar",
     "OutputFolderName": "[NRO] Auto UpSKH",
-    "Category": "NRO Teamobi / Auto NRO"
+    "Category": "Server Teamobi / Auto NRO"
   },
   {
     "Name": "ĐÁNH QUÁI",
     "Description": "Tự động đánh quái, luyện cấp và nhặt vật phẩm thông minh.",
     "FileName": "NRO.Auto.DanhQuai.rar",
     "OutputFolderName": "[NRO] Auto DanhQuai",
-    "Category": "NRO Teamobi / Auto NRO"
+    "Category": "Server Teamobi / Auto NRO"
   },
   {
     "Name": "NV HẰNG NGÀY",
     "Description": "Tự động thực hiện những nhiệm vụ hằng ngày",
     "FileName": "NRO.Auto.NVHN.rar",
     "OutputFolderName": "[NRO] Auto NVHN",
-    "Category": "NRO Teamobi / Auto NRO"
+    "Category": "Server Teamobi / Auto NRO"
   },
   {
     "Name": "UP CSKB",
     "Description": "Tự động đánh quái nhặt CSKB, giao dịch qua clone khi đủ, . . .",
     "FileName": "NRO.Auto.UpCSKB.rar",
     "OutputFolderName": "[NRO] Auto UpCSKB",
-    "Category": "NRO Teamobi / Auto NRO"
+    "Category": "Server Teamobi / Auto NRO"
   },
   {
     "Name": "MỞ CSKB",
     "Description": "Tự động mở CSKB, thống kê . . .",
     "FileName": "NRO.Auto.MoCSKB.rar",
     "OutputFolderName": "[NRO] Auto Mo CSKB",
-    "Category": "NRO Teamobi / Auto NRO"
+    "Category": "Server Teamobi / Auto NRO"
   },
   {
     "Name": "GIẢM SỨC MẠNH",
     "Description": "Giảm sức mạnh bằng Yardrat hoặc Namek hồi sinh . . .",
     "FileName": "NRO.Auto.GSM.rar",
     "OutputFolderName": "[NRO] Auto GSM",
-    "Category": "NRO Teamobi / Auto NRO"
+    "Category": "Server Teamobi / Auto NRO"
   },
   {
     "Name": "SĂN BOSS HIRUDEGARN",
     "Description": "Săn trứng Mabu / Bình hút năng lượng.",
     "FileName": "NRO.Auto.BossHirudegarn.rar",
     "OutputFolderName": "[NRO] Auto BossHirudegarn",
-    "Category": "NRO Teamobi / Auto NRO"
+    "Category": "Server Teamobi / Auto NRO"
   },
   {
     "Name": "SĂN SÓI",
     "Description": "Tự động dò sói, ném xương, checkout khi đủ . . .",
     "FileName": "NRO.Auto.SanSoi.rar",
     "OutputFolderName": "[NRO] Auto San Soi",
-    "Category": "NRO Teamobi / Auto NRO"
+    "Category": "Server Teamobi / Auto NRO"
   },
   {
     "Name": "UP ZIN",
     "Description": "Tự động tạo nhân vật, làm nhiệm vụ sơ sinh và nâng cấp chỉ số cơ bản.",
     "FileName": "NRO.Auto.UpZin.rar",
     "OutputFolderName": "[NRO] Auto UpZin",
-    "Category": "NRO Teamobi / Auto NRO"
+    "Category": "Server Teamobi / Auto NRO"
   },
   {
     "Name": "UP YARDAT",
     "Description": "Tự động úp Yardrat, ôm quái, . . .",
     "FileName": "NRO.Auto.UpYardat.rar",
     "OutputFolderName": "[NRO] Auto UpYardrat",
-    "Category": "NRO Teamobi / Auto NRO"
+    "Category": "Server Teamobi / Auto NRO"
   },
   {
     "Name": "BẤT KHẢ THI",
     "Description": "Tự động làm nhiệm vụ BKT.",
     "FileName": "NRO.Auto.BatKhaThi.rar",
     "OutputFolderName": "[NRO] Auto BatKhaThi",
-    "Category": "NRO Teamobi / Auto NRO"
+    "Category": "Server Teamobi / Auto NRO"
   },
   {
     "Name": "NHIỆM VỤ MAP 12K",
     "Description": "Tự động thực hiện các nhiệm vụ bang hội, đến Map 12K.",
     "FileName": "NRO.Auto.NhiemVu12k.rar",
     "OutputFolderName": "[NRO] Auto NhiemVu12k",
-    "Category": "NRO Teamobi / Auto NRO"
+    "Category": "Server Teamobi / Auto NRO"
   },
   {
     "Name": "NHIỆM VỤ BÒ MỘNG",
     "Description": "Tự động thực hiện và hoàn thành các nhiệm vụ bò mộng.",
     "FileName": "NRO.Auto.NVBM.rar",
     "OutputFolderName": "[NRO] Auto NVBM",
-    "Category": "NRO Teamobi / Auto NRO"
+    "Category": "Server Teamobi / Auto NRO"
   },
   {
     "Name": "BOT BÁN VẬT PHẢM",
     "Description": "Tự động bán/bơm vật phẩm theo cài đặt.",
     "FileName": "NRO.Auto.BanItem.rar",
     "OutputFolderName": "[NRO] Auto BanItem",
-    "Category": "NRO Teamobi / Auto NRO"
+    "Category": "Server Teamobi / Auto NRO"
   },
   {
     "Name": "GOM VẬT PHẨM",
     "Description": "Tự động gom vật phẩm theo ID cài đặt.",
     "FileName": "NRO.Auto.GomVatPham.rar",
     "OutputFolderName": "[NRO] Auto GomVatPham",
-    "Category": "NRO Teamobi / Auto NRO"
+    "Category": "Server Teamobi / Auto NRO"
   },
   {
     "Name": "LINH TINH",
     "Description": "Check thông tin, nhập code, mở vật phẩm. . .",
     "FileName": "NRO.Auto.LinhTinh.rar",
     "OutputFolderName": "[NRO] Auto LinhTinh",
-    "Category": "NRO Teamobi / Auto NRO"
+    "Category": "Server Teamobi / Auto NRO"
   },
   {
     "Name": "ƯỚC NRO BĂNG",
     "Description": "Tự động ước NRO băng, dừng theo điều kiện đã cài đặt",
     "FileName": "NRO.Auto.UocNroBang.rar",
     "OutputFolderName": "[NRO] Auto UocNroBang",
-    "Category": "NRO Băng"
+    "Category": "Server Teamobi / Auto Sự Kiện"
   }
 ]
