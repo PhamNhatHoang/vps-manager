@@ -131,5 +131,12 @@
     "FileName": "NRO.Auto.UocNroBang.rar",
     "OutputFolderName": "[NRO] Auto UocNroBang",
     "Category": "Server Teamobi / Auto Sự Kiện"
+  },
+  {
+    "Name": "Nro Bang Emulator",
+    "Description": "Tự động đánh quái, login lại, dùng item . . .",
+    "FileName": "NroBangEmulator.rar",
+    "OutputFolderName": "NroBangEmulator",
+    "Category": "Server Khác / nrobang.xyz"
   }
 ]
