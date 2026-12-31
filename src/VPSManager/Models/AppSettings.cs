@@ -14,6 +14,8 @@ public class AppSettings
     public long LastProcessedSuccessRecordId { get; set; }
     public long LastProcessedFailureRecordId { get; set; }
 
+    public bool RdpLoginPromptRestored { get; set; }
+
     // Chạy ngầm
     public bool RunInBackground { get; set; } = true;
     public bool StartWithWindows { get; set; } = true;

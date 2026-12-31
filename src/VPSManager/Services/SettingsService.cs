@@ -87,6 +87,7 @@ public class SettingsService
                 LastProcessedEventRecordId = _currentSettings.LastProcessedEventRecordId,
                 LastProcessedSuccessRecordId = _currentSettings.LastProcessedSuccessRecordId,
                 LastProcessedFailureRecordId = _currentSettings.LastProcessedFailureRecordId,
+                RdpLoginPromptRestored = _currentSettings.RdpLoginPromptRestored,
                 RunInBackground = _currentSettings.RunInBackground,
                 StartWithWindows = _currentSettings.StartWithWindows,
                 AutoBlockIpEnabled = _currentSettings.AutoBlockIpEnabled,

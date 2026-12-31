@@ -7,7 +7,6 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Text.Json;
 using System.Threading;
-using Microsoft.Win32;
 using VPSManager.Models;
 using VPSManager.Utilities;
 
@@ -31,33 +30,7 @@ public class SecurityService
     private SecurityService()
     {
         LoadBlockedIpsCache();
-        EnsureRdpCompatibility();
-    }
-
-    public void EnsureRdpCompatibility()
-    {
-        try
-        {
-            if (AdminService.Instance.IsRunningAsAdmin())
-            {
-                using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp", true);
-                if (key != null)
-                {
-                    key.SetValue("UserAuthentication", 0, RegistryValueKind.DWord);
-                    key.SetValue("SecurityLayer", 0, RegistryValueKind.DWord);
-                }
-
-                using var tsKey = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Terminal Server", true);
-                tsKey?.SetValue("fDenyTSConnections", 0, RegistryValueKind.DWord);
-
-                using var credSspKey = Registry.LocalMachine.CreateSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\CredSSP\Parameters", true);
-                credSspKey?.SetValue("AllowEncryptionOracle", 2, RegistryValueKind.DWord);
-            }
-        }
-        catch (Exception ex)
-        {
-            Logger.Warn($"Không thể cấu hình tự động RDP compatibility: {ex.Message}");
-        }
+        RdpService.RestoreLoginPrompt();
     }
 
     // --- 1. CHẶN IP ---
@@ -383,81 +356,6 @@ public class SecurityService
             error = string.Empty;
             return _allowedForRdp.Count == 0 || TryRebuild(out error, oldPort);
         }
-    }
-
-    // --- 3. BẮT BUỘC XÁC THỰC NLA (NETWORK LEVEL AUTHENTICATION) ---
-
-    public bool IsNlaEnabled()
-    {
-        try
-        {
-            using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp");
-            if (key != null)
-            {
-                var val = key.GetValue("UserAuthentication");
-                if (val is int intVal)
-                {
-                    return intVal == 1;
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            Logger.Error("Không thể đọc trạng thái NLA từ Registry", ex);
-        }
-        return false;
-    }
-
-    public bool SetNlaEnabled(bool enable, out string error)
-    {
-        error = string.Empty;
-        if (!AdminService.Instance.IsRunningAsAdmin())
-        {
-            error = "Cần quyền Administrator.";
-            return false;
-        }
-
-        try
-        {
-            using (var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp", true))
-            {
-                if (key != null)
-                {
-                    key.SetValue("UserAuthentication", enable ? 1 : 0, RegistryValueKind.DWord);
-                    key.SetValue("SecurityLayer", enable ? 1 : 0, RegistryValueKind.DWord);
-                }
-            }
-
-            using (var tsKey = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Terminal Server", true))
-            {
-                tsKey?.SetValue("fDenyTSConnections", 0, RegistryValueKind.DWord);
-            }
-
-            // Sửa lỗi CredSSP Encryption Oracle Remediation
-            try
-            {
-                using var credSspKey = Registry.LocalMachine.CreateSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\CredSSP\Parameters", true);
-                credSspKey?.SetValue("AllowEncryptionOracle", 2, RegistryValueKind.DWord);
-            }
-            catch (Exception ex)
-            {
-                Logger.Warn($"Không thể ghi key CredSSP Parameters: {ex.Message}");
-            }
-
-            Logger.Info($"[BẢO MẬT] Đã {(enable ? "Bật" : "Tắt")} bắt buộc xác thực NLA (SecurityLayer: {(enable ? 1 : 0)}).");
-            return true;
-        }
-        catch (Exception ex)
-        {
-            error = ex.Message;
-            Logger.Error("Lỗi cấu hình NLA", ex);
-            return false;
-        }
-    }
-
-    public bool FixRdpConnectionIssues(out string error)
-    {
-        return SetNlaEnabled(false, out error);
     }
 
     // --- LOCAL CACHE PERSISTENCE ---

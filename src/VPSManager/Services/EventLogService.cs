@@ -71,6 +71,7 @@ public class EventLogService
         var logs = new List<LoginLogItem>();
         statusMessage = "Thành công";
         var warnings = new List<string>();
+        _connections.Update();
 
         try
         {
@@ -193,6 +194,7 @@ public class EventLogService
     {
         var logins = new List<FailedLogin>();
         long newestId = lastRecordId;
+        _connections.Update();
         var query = new EventLogQuery("Security", PathType.LogName, "*[System[(EventID=4625)]]") { ReverseDirection = true };
         using var reader = new EventLogReader(query);
 
@@ -237,10 +239,13 @@ public class EventLogService
         return ips;
     }
 
+    private static readonly Regex LogonTypeRegex = new(@"<Data\s+Name=[""']LogonType[""']\s*>([^<]*)</Data>", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private readonly RdpConnectionLog _connections = new();
+
     private const string UnknownIp = "Không rõ";
 
     /// <summary>Trả về null nếu bản ghi không có tên tài khoản.</summary>
-    private static (string User, string Ip)? ParseFailedLogin(EventRecord record)
+    private (string User, string Ip)? ParseFailedLogin(EventRecord record)
     {
         string xml = record.ToXml();
         string user = ExtractXmlValue(xml, TargetUserRegex);
@@ -248,7 +253,13 @@ public class EventLogService
         if (string.IsNullOrEmpty(user) || user == "-" || user == "$") return null;
 
         string ip = ExtractXmlValue(xml, IpAddressRegex);
-        if (string.IsNullOrEmpty(ip) || ip == "-" || ip == "127.0.0.1" || ip == "::1") ip = UnknownIp;
+        if (string.IsNullOrEmpty(ip) || ip == "-")
+        {
+            // Chỉ dò cho đăng nhập qua mạng (3) hoặc RDP (10), không phải tác vụ chạy trên chính VPS
+            bool isRemote = ExtractXmlValue(xml, LogonTypeRegex) is "3" or "10";
+            ip = (isRemote && record.TimeCreated is { } time ? _connections.FindIp(time) : null) ?? UnknownIp;
+        }
+        else if (ip == "127.0.0.1" || ip == "::1") ip = UnknownIp;
         return (user, ip);
     }
 
