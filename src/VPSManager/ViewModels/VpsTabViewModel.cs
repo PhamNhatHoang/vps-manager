@@ -28,14 +28,39 @@ public partial class VpsTabViewModel : ViewModelBase, IDisposable
     private DateTime _nextClearTime;
     private readonly Timer _clearRamStatusTimer;
 
-    // Các thuộc tính liên kết UI (Thông tin VPS)
-    [ObservableProperty] private double _cpuUsage;
-    [ObservableProperty] private double _ramUsagePercentage;
-    [ObservableProperty] private string _ramUsageText = "Đang tải...";
-    [ObservableProperty] private string _totalRam = "Đang tải...";
-    [ObservableProperty] private int _cpuCores;
-    [ObservableProperty] private string _osName = "Đang tải...";
+    // Từ mức này trở lên thì vòng tròn chuyển đỏ và hiện nhãn "Cao"
+    private const double HighUsage = 85;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsCpuHigh))]
+    private double _cpuUsage;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsRamHigh))]
+    private double _ramUsagePercentage;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsDiskHigh))]
+    private double _diskUsagePercentage;
+    public bool IsCpuHigh => CpuUsage >= HighUsage;
+    public bool IsRamHigh => RamUsagePercentage >= HighUsage;
+    public bool IsDiskHigh => DiskUsagePercentage >= HighUsage;
+
+    [ObservableProperty] private string _ramText = string.Empty;
+    [ObservableProperty] private string _diskText = string.Empty;
     [ObservableProperty] private int _rdpPort;
+    [ObservableProperty] private string _uptimeText = string.Empty;
+    [ObservableProperty] private string _systemTimeText = string.Empty;
+    [ObservableProperty] private bool _isOnline = true;
+
+    public string CpuText { get; } = $"{Environment.ProcessorCount} nhân";
+    public string DiskTitle { get; } = $"Ổ đĩa {SystemInfoService.SystemDriveName}";
+    public string HostName { get; } = Environment.MachineName;
+    public string UserName { get; } = Environment.UserName;
+    public string TimeZoneText { get; } = FormatTimeZone(TimeZoneInfo.Local);
+    public string OsName { get; } = SystemInfoService.OsDisplayName;
+
+    public CleanupViewModel Cleanup { get; init; } = new();
+    public BackgroundViewModel Background { get; } = new();
+    public ObservableCollection<ActivityItem> Activities => ActivityService.Instance.Items;
 
     // Các thuộc tính thay đổi thông tin
     [ObservableProperty] private string _newRdpPortText = string.Empty;
@@ -61,9 +86,7 @@ public partial class VpsTabViewModel : ViewModelBase, IDisposable
 
     [ObservableProperty] private RamIntervalItem? _selectedIntervalItem;
     [ObservableProperty] private string _clearRamStatus = "Đang tắt";
-
-    // Trạng thái chung / Log thao tác nhanh
-    [ObservableProperty] private string _actionLogText = "Hệ thống sẵn sàng.\n";
+    private readonly bool _isLoaded;
 
     public VpsTabViewModel()
     {
@@ -87,6 +110,15 @@ public partial class VpsTabViewModel : ViewModelBase, IDisposable
             double savedInterval = settings.ClearRamIntervalMinutes;
             SelectedIntervalItem = ClearRamIntervals.FirstOrDefault(x => x.Value > 0 && Math.Abs(x.Value - savedInterval) < 0.01) ?? ClearRamIntervals[4];
         }
+        _isLoaded = true;
+    }
+
+    /// <summary>Khi cửa sổ ẩn thì ngừng đo CPU/RAM và đếm ngược để không tốn CPU. Tự dọn RAM vẫn chạy.</summary>
+    public void SetWindowVisible(bool visible)
+    {
+        int period = visible ? 1000 : Timeout.Infinite;
+        _resourceTimer.Change(visible ? 0 : Timeout.Infinite, period);
+        _clearRamStatusTimer.Change(visible ? 0 : Timeout.Infinite, period);
     }
 
     [RelayCommand]
@@ -157,11 +189,13 @@ public partial class VpsTabViewModel : ViewModelBase, IDisposable
             {
                 CpuUsage = info.CpuUsagePercentage;
                 RamUsagePercentage = info.RamUsagePercentage;
-                RamUsageText = info.RamUsageText;
-                TotalRam = info.TotalRam;
-                CpuCores = info.CpuCores;
-                OsName = info.OsName;
+                RamText = $"Trống {info.RamFreeGb:0.0} / {info.RamTotalGb:0.0} GB";
+                DiskUsagePercentage = info.DiskUsagePercentage;
+                DiskText = $"Trống {info.DiskFreeGb:0} GB";
                 RdpPort = info.RdpPort;
+                UptimeText = FormatUptime(info.Uptime);
+                SystemTimeText = DateTime.Now.ToString("HH:mm:ss");
+                IsOnline = info.IsOnline;
             });
         }
         catch (Exception ex)
@@ -170,32 +204,39 @@ public partial class VpsTabViewModel : ViewModelBase, IDisposable
         }
     }
 
+    private static string FormatTimeZone(TimeZoneInfo zone)
+    {
+        var offset = zone.GetUtcOffset(DateTime.Now);
+        return $"UTC{(offset < TimeSpan.Zero ? "-" : "+")}{offset:hh\\:mm} · {zone.Id}";
+    }
+
+    private static string FormatUptime(TimeSpan uptime) => uptime.TotalDays >= 1
+        ? $"{(int)uptime.TotalDays} ngày {uptime.Hours} giờ"
+        : $"{uptime.Hours} giờ {uptime.Minutes} phút";
+
     // --- NHÓM CHỨC NĂNG: ĐỔI PORT RDP ---
     [RelayCommand]
     private async Task ChangeRdpPortAsync()
     {
         if (string.IsNullOrWhiteSpace(NewRdpPortText))
         {
-            AppendLog("[LỖI] Chưa nhập cổng RDP mới.");
-            await ShowMessageDialogAsync("Thiếu Thông Tin", "Vui lòng nhập cổng kết nối RDP mới (từ 1025 đến 65535).");
+            await ShowMessageDialogAsync("Thiếu cổng", "Hãy nhập cổng mới, từ 1025 đến 65535.");
             return;
         }
 
         if (!int.TryParse(NewRdpPortText, out int port))
         {
-            AppendLog("[LỖI] Đổi Port RDP thất bại: Cổng RDP nhập vào không phải là số hợp lệ.");
-            await ShowMessageDialogAsync("Cổng RDP Không Hợp Lệ", "Cổng RDP nhập vào phải là số nguyên từ 1025 đến 65535.");
+            await ShowMessageDialogAsync("Cổng không hợp lệ", "Cổng phải là số từ 1025 đến 65535.");
             return;
         }
 
         if (!SafePath.IsValidPort(port, out string valError))
         {
-            AppendLog($"[LỖI] Đổi Port RDP thất bại: {valError}");
-            await ShowMessageDialogAsync("Cổng RDP Không Hợp Lệ", valError);
+            await ShowMessageDialogAsync("Cổng không hợp lệ", valError);
             return;
         }
 
-        bool? confirm = await ShowConfirmDialogAsync("Đổi Cổng RDP", $"Bạn có chắc chắn muốn đổi cổng kết nối RDP sang {port}?\nLưu ý: Ứng dụng sẽ tự động khởi động lại VPS ngay sau đó để áp dụng cổng mới.");
+        bool? confirm = await ShowConfirmDialogAsync("Đổi cổng RDP", $"Đổi cổng RDP sang {port}?\nVPS sẽ khởi động lại ngay sau đó.");
         if (confirm != true) return;
 
         bool success = RdpService.Instance.SetRdpPort(port, out string error);
@@ -203,18 +244,17 @@ public partial class VpsTabViewModel : ViewModelBase, IDisposable
         {
             RdpPort = port;
             NewRdpPortText = string.Empty;
-            AppendLog($"[THÀNH CÔNG] Đã đổi cổng RDP sang {port}. Vui lòng restart VPS hoặc service TermService để cổng mới có hiệu lực.");
+            ActivityService.Instance.Add(ActivityService.Account, $"Đổi cổng RDP sang {port}");
             
             // Hiển thị thông báo và tự động restart VPS
-            await ShowMessageDialogAsync("Đổi Port RDP Thành Công", $"Đổi cổng RDP sang {port} thành công!\nỨng dụng sẽ tự động khởi động lại VPS ngay bây giờ để áp dụng thay đổi.");
+            await ShowMessageDialogAsync("Đã đổi cổng RDP", $"Cổng mới: {port}. VPS sẽ khởi động lại ngay bây giờ.");
             
-            AppendLog("[HỆ THỐNG] Đang phát lệnh tự động khởi động lại VPS...");
             RestartService.Instance.RestartVps(out _);
         }
         else
         {
-            AppendLog($"[LỖI] Đổi cổng RDP thất bại: {error}");
-            await ShowMessageDialogAsync("Đổi Port RDP Thất Bại", $"Đổi cổng RDP sang {port} thất bại!\nChi tiết lỗi: {error}");
+            ActivityService.Instance.Add(ActivityService.Account, $"Đổi cổng RDP thất bại: {error}", false);
+            await ShowMessageDialogAsync("Chưa đổi được cổng", error);
         }
     }
 
@@ -224,15 +264,13 @@ public partial class VpsTabViewModel : ViewModelBase, IDisposable
     {
         if (string.IsNullOrWhiteSpace(SelectedRenameUsername))
         {
-            AppendLog("[LỖI] Chưa chọn tài khoản cần đổi.");
-            await ShowMessageDialogAsync("Chưa Chọn Tài Khoản", "Vui lòng chọn tài khoản người dùng cần đổi tên.");
+            await ShowMessageDialogAsync("Chưa chọn tài khoản", "Hãy chọn tài khoản cần đổi tên.");
             return;
         }
 
         if (string.IsNullOrWhiteSpace(NewUsername))
         {
-            AppendLog("[LỖI] Tên đăng nhập mới không được để trống.");
-            await ShowMessageDialogAsync("Thiếu Thông Tin", "Vui lòng nhập tên đăng nhập mới.");
+            await ShowMessageDialogAsync("Thiếu tên mới", "Hãy nhập tên đăng nhập mới.");
             return;
         }
 
@@ -241,19 +279,17 @@ public partial class VpsTabViewModel : ViewModelBase, IDisposable
 
         if (string.Equals(oldUser, targetUser, StringComparison.OrdinalIgnoreCase))
         {
-            AppendLog("[LỖI] Tên đăng nhập mới trùng với tên hiện tại.");
-            await ShowMessageDialogAsync("Tên Không Hợp Lệ", "Tên đăng nhập mới trùng với tên tài khoản hiện tại.");
+            await ShowMessageDialogAsync("Tên không hợp lệ", "Tên mới trùng với tên hiện tại.");
             return;
         }
 
         if (!SafePath.IsValidUsername(targetUser, out string valError))
         {
-            AppendLog($"[LỖI] Đổi tên tài khoản thất bại: {valError}");
-            await ShowMessageDialogAsync("Tên Không Đạt Yêu Cầu", valError);
+            await ShowMessageDialogAsync("Tên không hợp lệ", valError);
             return;
         }
 
-        bool? confirm = await ShowConfirmDialogAsync("Đổi Tên Tài Khoản", $"Bạn có chắc chắn muốn đổi tên tài khoản '{oldUser}' thành '{targetUser}'?");
+        bool? confirm = await ShowConfirmDialogAsync("Đổi tên đăng nhập", $"Đổi '{oldUser}' thành '{targetUser}'?");
         if (confirm != true) return;
 
         bool success = UserAccountService.Instance.ChangeUsername(oldUser, targetUser, out string error);
@@ -268,15 +304,15 @@ public partial class VpsTabViewModel : ViewModelBase, IDisposable
                 SelectedRenameUsername = targetUser;
             }
             
-            AppendLog($"[THÀNH CÔNG] Đã đổi tên tài khoản từ '{oldUser}' sang '{targetUser}'. Hãy dùng tên mới cho lần login tiếp theo.");
+            ActivityService.Instance.Add(ActivityService.Account, $"Đổi tên '{oldUser}' thành '{targetUser}'");
 
             // Hiển thị thông báo thành công
-            await ShowMessageDialogAsync("Đổi Tên Thành Công", $"Đổi tên tài khoản từ '{oldUser}' sang '{targetUser}' thành công!\nVui lòng sử dụng tên đăng nhập mới cho lần kết nối tiếp theo.");
+            await ShowMessageDialogAsync("Đã đổi tên", $"Lần sau hãy đăng nhập bằng '{targetUser}'.");
         }
         else
         {
-            AppendLog($"[LỖI] Đổi tên tài khoản thất bại: {error}");
-            await ShowMessageDialogAsync("Đổi Tên Thất Bại", $"Đổi tên tài khoản thất bại!\nChi tiết lỗi: {error}");
+            ActivityService.Instance.Add(ActivityService.Account, $"Đổi tên tài khoản thất bại: {error}", false);
+            await ShowMessageDialogAsync("Chưa đổi được tên", error);
         }
     }
 
@@ -286,15 +322,13 @@ public partial class VpsTabViewModel : ViewModelBase, IDisposable
     {
         if (string.IsNullOrWhiteSpace(SelectedPasswordUsername))
         {
-            AppendLog("[LỖI] Chưa chọn tài khoản cần đổi mật khẩu.");
-            await ShowMessageDialogAsync("Chưa Chọn Tài Khoản", "Vui lòng chọn tài khoản cần đổi mật khẩu.");
+            await ShowMessageDialogAsync("Chưa chọn tài khoản", "Hãy chọn tài khoản cần đổi mật khẩu.");
             return;
         }
 
         if (string.IsNullOrWhiteSpace(NewPassword))
         {
-            AppendLog("[LỖI] Mật khẩu mới không được để trống.");
-            await ShowMessageDialogAsync("Thiếu Thông Tin", "Vui lòng nhập mật khẩu mới.");
+            await ShowMessageDialogAsync("Thiếu mật khẩu", "Hãy nhập mật khẩu mới.");
             return;
         }
 
@@ -303,12 +337,11 @@ public partial class VpsTabViewModel : ViewModelBase, IDisposable
 
         if (!SafePath.IsValidPassword(pass, user, out string valError))
         {
-            AppendLog($"[LỖI] Đổi mật khẩu thất bại: {valError}");
-            await ShowMessageDialogAsync("Mật Khẩu Không Đạt Yêu Cầu", valError);
+            await ShowMessageDialogAsync("Mật khẩu chưa đạt", valError);
             return;
         }
 
-        bool? confirm = await ShowConfirmDialogAsync("Đổi Mật Khẩu", $"Bạn có chắc chắn muốn đổi mật khẩu cho tài khoản '{user}'?");
+        bool? confirm = await ShowConfirmDialogAsync("Đổi mật khẩu", $"Đổi mật khẩu của '{user}'?");
         if (confirm != true) return;
 
         bool success = UserAccountService.Instance.ChangePassword(user, pass, out string error);
@@ -322,24 +355,23 @@ public partial class VpsTabViewModel : ViewModelBase, IDisposable
                 string content = $"- Username: {user}\r\n- Password: {pass}\r\n- Time: {DateTime.Now:yyyy-MM-dd HH:mm:ss}";
                 System.IO.File.WriteAllText(filePath, content);
                 
-                AppendLog($"[THÀNH CÔNG] Đã thay đổi mật khẩu cho tài khoản '{user}' thành công.");
-                AppendLog($"[THÀNH CÔNG] Đã ghi thông tin mật khẩu mới vào file: {filePath}");
+                ActivityService.Instance.Add(ActivityService.Account, $"Đổi mật khẩu tài khoản '{user}'");
 
                 // Hiển thị thông báo thành công
-                await ShowMessageDialogAsync("Đổi Mật Khẩu Thành Công", $"Đổi mật khẩu tài khoản '{user}' thành công!\nThông tin mật khẩu mới đã được lưu tại file: {filePath}");
+                await ShowMessageDialogAsync("Đã đổi mật khẩu", $"Mật khẩu mới đã lưu tại:\n{filePath}");
             }
             catch (Exception ex)
             {
-                AppendLog($"[THÀNH CÔNG] Đã thay đổi mật khẩu thành công (Nhưng lỗi ghi file desktop: {ex.Message}).");
-                await ShowMessageDialogAsync("Đổi Mật Khẩu Thành Công", $"Đổi mật khẩu tài khoản '{user}' thành công!\n(Lưu ý: Có lỗi xảy ra khi ghi file thông tin ra Desktop: {ex.Message})");
+                ActivityService.Instance.Add(ActivityService.Account, $"Đổi mật khẩu tài khoản '{user}'");
+                await ShowMessageDialogAsync("Đã đổi mật khẩu", $"Hãy tự ghi lại mật khẩu, vì không lưu được ra Desktop.\n{ex.Message}");
             }
             
             NewPassword = string.Empty;
         }
         else
         {
-            AppendLog($"[LỖI] Đổi mật khẩu thất bại: {error}");
-            await ShowMessageDialogAsync("Đổi Mật Khẩu Thất Bại", $"Đổi mật khẩu cho tài khoản '{user}' thất bại!\nChi tiết lỗi: {error}");
+            ActivityService.Instance.Add(ActivityService.Account, $"Đổi mật khẩu thất bại: {error}", false);
+            await ShowMessageDialogAsync("Chưa đổi được mật khẩu", error);
         }
     }
 
@@ -377,12 +409,12 @@ public partial class VpsTabViewModel : ViewModelBase, IDisposable
                 _clearRamTimer = new Timer(ExecuteAutoClearRam, null, dueTime, dueTime);
                 
                 ClearRamStatus = $"Chờ dọn: {FormatInterval(intervalVal)}";
-                AppendLog($"[INFO] Đã bật tự động dọn RAM (Mỗi {FormatInterval(intervalVal)}).");
+                if (_isLoaded) ActivityService.Instance.Add(ActivityService.System, $"Tự dọn RAM mỗi {SelectedIntervalItem!.Display}");
             }
             else
             {
-                ClearRamStatus = "Tắt";
-                AppendLog("[INFO] Đã tắt tự động dọn RAM.");
+                ClearRamStatus = "Đang tắt";
+                if (_isLoaded) ActivityService.Instance.Add(ActivityService.System, "Tắt tự dọn RAM");
             }
         }
         catch (Exception ex)
@@ -411,7 +443,7 @@ public partial class VpsTabViewModel : ViewModelBase, IDisposable
             double intervalVal = SelectedIntervalItem?.Value ?? 15.0;
             _nextClearTime = DateTime.Now.AddMinutes(intervalVal);
             ClearRamStatus = success ? $"Chờ dọn: {FormatInterval(intervalVal)}" : "Lỗi dọn RAM";
-            AppendLog($"[DỌN RAM] {msg}");
+            // Không ghi vào Hoạt động gần đây: chu kỳ 30 giây sẽ đẩy hết các dòng khác
         });
     }
  
@@ -436,56 +468,45 @@ public partial class VpsTabViewModel : ViewModelBase, IDisposable
         }
     }
 
+    // --- THAO TÁC NHANH (kết quả hiện ở Hoạt động gần đây) ---
     [RelayCommand]
-    private void ClearRamNow()
+    private async Task ClearRamNowAsync()
     {
-        ClearRamStatus = "Đang dọn...";
-        bool success = MemoryService.Instance.ClearRam(out string msg);
-        ClearRamStatus = success ? "Dọn xong!" : "Lỗi dọn RAM";
-        AppendLog($"[DỌN RAM TỨC THÌ] {msg}");
+        string message = string.Empty;
+        bool success = await Task.Run(() => MemoryService.Instance.ClearRam(out message));
+        ActivityService.Instance.Add(ActivityService.System, success ? "Tối ưu RAM" : $"Tối ưu RAM thất bại: {message}", success);
     }
 
-    // --- NHÓM HÀNH ĐỘNG NHANH ---
+    [RelayCommand]
+    private async Task OptimizeCpuAsync() => Report(await SystemToolsService.OptimizeCpuAsync());
+
+    [RelayCommand]
+    private Task CleanTempAsync() => Cleanup.OpenAsync();
+
+    [RelayCommand]
+    private async Task SyncTimeAsync() => Report(await SystemToolsService.SyncTimeAsync());
+
+    [RelayCommand]
+    private void OpenTaskManager() => Report(SystemToolsService.OpenTaskManager());
+
+    private static void Report(ToolResult result)
+        => ActivityService.Instance.Add(ActivityService.System, result.Message, result.Success);
+
     [RelayCommand]
     private async Task RestartVpsAsync()
     {
-        AppendLog("[HỆ THỐNG] Đang phát lệnh khởi động lại VPS...");
-        await Task.Run(() =>
-        {
-            bool success = RestartService.Instance.RestartVps(out string error);
-            Dispatcher.UIThread.Post(() =>
-            {
-                if (!success)
-                {
-                    AppendLog($"[LỖI] Lệnh restart thất bại: {error}");
-                }
-            });
-        });
-    }
+        bool? confirm = await ShowConfirmDialogAsync("Khởi động lại VPS", "Khởi động lại ngay bây giờ?\nMọi chương trình đang mở sẽ bị đóng.");
+        if (confirm != true) return;
 
-    [RelayCommand]
-    private async Task DeleteGameDataAsync()
-    {
-        AppendLog("[HỆ THỐNG] Đang dọn dẹp dữ liệu game...");
-        
-        string message = string.Empty;
-        bool success = await Task.Run(() => GameDataService.Instance.DeleteGameData(out message));
-        
-        AppendLog($"[DỌN GAME] {message}");
-        
-        if (success)
+        // Ghi trước vì máy có thể tắt ngay sau khi phát lệnh
+        ActivityService.Instance.Add(ActivityService.System, "Khởi động lại VPS");
+        string error = string.Empty;
+        bool success = await Task.Run(() => RestartService.Instance.RestartVps(out error));
+        if (!success)
         {
-            await ShowMessageDialogAsync("Dọn Dẹp Thành Công", "Đã xóa toàn bộ thư mục J2ME '.microemulator' và các thư mục 'rms' thành công!");
+            ActivityService.Instance.Add(ActivityService.System, $"Khởi động lại thất bại: {error}", false);
+            await ShowMessageDialogAsync("Khởi động lại thất bại", error);
         }
-        else
-        {
-            await ShowMessageDialogAsync("Dọn Dẹp Thất Bại", $"Có lỗi xảy ra khi dọn dẹp dữ liệu game:\n{message}");
-        }
-    }
-
-    private void AppendLog(string message)
-    {
-        ActionLogText += $"[{DateTime.Now:HH:mm:ss}] {message}\n";
     }
 
     // Helper tạo hộp thoại confirm

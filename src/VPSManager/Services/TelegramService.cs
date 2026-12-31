@@ -1,150 +1,133 @@
 using System;
-using System.Collections.Generic;
 using System.Net.Http;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
-using VPSManager.Config;
+using VPSManager.Models;
+using VPSManager.Utilities;
 
 namespace VPSManager.Services;
 
+public enum TelegramResult
+{
+    Ok,
+    /// <summary>Mã liên kết sai.</summary>
+    BadCode,
+    /// <summary>Khách chưa bấm Start hoặc đã chặn bot.</summary>
+    NotStarted,
+    /// <summary>Gửi quá nhiều trong thời gian ngắn.</summary>
+    Busy,
+    /// <summary>Không kết nối được máy chủ bot hoặc Telegram.</summary>
+    Unavailable
+}
+
+/// <summary>
+/// Gửi sự kiện tới máy chủ bot (server/telegram-bot), máy chủ chuyển thành tin nhắn Telegram.
+/// Token của bot chỉ nằm trên máy chủ, ứng dụng chỉ giữ mã liên kết của khách.
+/// </summary>
 public class TelegramService
 {
+    private static string EventsUrl = "https://bot.cloudsun.vn/v1/events";
+
     private static readonly Lazy<TelegramService> LazyInstance = new(() => new TelegramService());
     public static TelegramService Instance => LazyInstance.Value;
 
     private readonly HttpClient _httpClient;
-
     private string _cachedVpsIp = string.Empty;
 
     private TelegramService()
     {
-        _httpClient = new HttpClient
-        {
-            Timeout = TimeSpan.FromSeconds(10)
-        };
+        // Máy chủ có thể chờ Telegram vài giây khi bot đang bận
+        _httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(25) };
+        _httpClient.DefaultRequestHeaders.Add("User-Agent", "CloudSun-VPSManager");
     }
 
     public async Task<string> GetVpsPublicIpAsync(CancellationToken cancellationToken = default)
     {
-        if (!string.IsNullOrEmpty(_cachedVpsIp))
-        {
-            return _cachedVpsIp;
-        }
+        if (!string.IsNullOrEmpty(_cachedVpsIp)) return _cachedVpsIp;
 
-        try
+        foreach (string url in (string[])["https://api.ipify.org", "https://ipv4.icanhazip.com"])
         {
-            using var response = await _httpClient.GetAsync("https://api.ipify.org", cancellationToken);
-            if (response.IsSuccessStatusCode)
+            try
             {
-                _cachedVpsIp = (await response.Content.ReadAsStringAsync(cancellationToken)).Trim();
-                return _cachedVpsIp;
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeout.CancelAfter(TimeSpan.FromSeconds(8));
+                string text = (await _httpClient.GetStringAsync(url, timeout.Token)).Trim();
+                if (System.Net.IPAddress.TryParse(text, out _)) return _cachedVpsIp = text;
             }
-        }
-        catch
-        {
-            // Bỏ qua thử lại bằng fallback
-        }
-
-        try
-        {
-            using var response = await _httpClient.GetAsync("https://icanhazip.com", cancellationToken);
-            if (response.IsSuccessStatusCode)
+            catch (Exception ex)
             {
-                _cachedVpsIp = (await response.Content.ReadAsStringAsync(cancellationToken)).Trim();
-                return _cachedVpsIp;
+                Logger.Warn($"Không lấy được IP từ {url}: {ex.Message}");
             }
-        }
-        catch
-        {
-            // Bỏ qua
         }
 
         return Environment.MachineName;
     }
 
-    public async Task<bool> SendAlertAsync(string chatId, string action, string username, string ip, DateTime time, bool isSuccess, CancellationToken cancellationToken = default)
+    public Task<TelegramResult> LinkAsync(string code) => SendAsync(new TelegramEvent { Code = code, Type = "linked" });
+
+    public Task<TelegramResult> SendTestAsync(string code) => SendAsync(new TelegramEvent { Code = code, Type = "test" });
+
+    public Task<TelegramResult> SendLoginAsync(string code, LoginLogItem login) => SendAsync(new TelegramEvent
     {
-        if (string.IsNullOrWhiteSpace(chatId))
-        {
-            return false;
-        }
+        Code = code,
+        Type = login.IsSuccess ? "login_ok" : "login_fail",
+        LoginIp = login.IpAddress,
+        Action = login.Action,
+        Time = FormatTime(login.TimeCreated)
+    });
 
-        string vpsIp = await GetVpsPublicIpAsync(cancellationToken);
-        
-        string statusText;
-        if (isSuccess)
-        {
-            string cleanAction = action.Replace("(", "- ").Replace(")", "");
-            statusText = $"Thành công `({cleanAction})`";
-        }
-        else
-        {
-            statusText = "Thất bại `(Fail - 4625)`";
-        }
-
-        string header = isSuccess ? "🟢 *ĐĂNG NHẬP THÀNH CÔNG*" : "🔴 *CẢNH BÁO ĐĂNG NHẬP THẤT BẠI*";
-        
-        string message = $"{header}\n" +
-                         $"🌐 IP VPS: `{vpsIp}`\n" +
-                         "━━━━━━━━━━━━━━━━━━\n" +
-                         $"👤 IP đăng nhập: `{ip}`\n" +
-                         $"📌 Trạng thái: {statusText}\n" +
-                         $"🕒 Thời gian: `{time:yyyy-MM-dd HH:mm:ss}`\n" +
-                         "━━━━━━━━━━━━━━━━━━\n" +
-                         "Nếu Quý khách không phải người thực hiện\n" +
-                         "Vui lòng kiểm tra lại VPS để đảm bảo an toàn.\n" +
-                         "━━━━━━━━━━━━━━━━━━\n" +
-                         "cloudvpsviet.com - Cảm ơn Quý khách đã sử dụng dịch vụ.";
-
-        return await SendMessageRawAsync(CentralBotConfig.DefaultBotToken, chatId, message, cancellationToken);
-    }
-
-    public async Task<bool> SendTestMessageAsync(string chatId, CancellationToken cancellationToken = default)
+    public Task<TelegramResult> SendBlockedAsync(string code, string ip, string reason) => SendAsync(new TelegramEvent
     {
-        if (string.IsNullOrWhiteSpace(chatId))
-        {
-            return false;
-        }
+        Code = code,
+        Type = "ip_blocked",
+        LoginIp = ip,
+        Action = reason,
+        Time = FormatTime(DateTime.Now)
+    });
 
-        string vpsIp = await GetVpsPublicIpAsync(cancellationToken);
-        string message = "🔵 *THÔNG BÁO TEST KẾT NỐI*\n" +
-                         $"🌐 IP VPS: `{vpsIp}`\n" +
-                         "━━━━━━━━━━━━━━━━━━\n" +
-                         "cloudvpsviet.com - Cảm ơn Quý khách đã sử dụng dịch vụ.";
+    private static string FormatTime(DateTime time)
+        => time.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
 
-        return await SendMessageRawAsync(CentralBotConfig.DefaultBotToken, chatId, message, cancellationToken);
-    }
-
-    private async Task<bool> SendMessageRawAsync(string botToken, string chatId, string message, CancellationToken cancellationToken)
+    private async Task<TelegramResult> SendAsync(TelegramEvent data)
     {
         try
         {
-            string url = $"https://api.telegram.org/bot{botToken}/sendMessage";
-            
-            // Dùng FormUrlEncodedContent để tránh JSON Reflection hoàn toàn, an toàn cho Native AOT
-            var postData = new Dictionary<string, string>
+            data.VpsIp = await GetVpsPublicIpAsync();
+            string json = JsonSerializer.Serialize(data, TelegramJsonContext.Default.TelegramEvent);
+            using var content = new StringContent(json, Encoding.UTF8, "application/json");
+            using var response = await _httpClient.PostAsync(EventsUrl, content);
+            if (response.IsSuccessStatusCode) return TelegramResult.Ok;
+
+            Logger.Warn($"Máy chủ bot không gửi được tin '{data.Type}': HTTP {(int)response.StatusCode}");
+            return (int)response.StatusCode switch
             {
-                { "chat_id", chatId },
-                { "text", message },
-                { "parse_mode", "Markdown" }
+                401 => TelegramResult.BadCode,
+                409 => TelegramResult.NotStarted,
+                429 => TelegramResult.Busy,
+                _ => TelegramResult.Unavailable
             };
-
-            using var content = new FormUrlEncodedContent(postData);
-            using var response = await _httpClient.PostAsync(url, content, cancellationToken);
-
-            if (response.IsSuccessStatusCode)
-            {
-                return true;
-            }
-            
-            string errorText = await response.Content.ReadAsStringAsync(cancellationToken);
-            Utilities.Logger.Warn($"Gửi Telegram thất bại. Status: {response.StatusCode}, Chi tiết: {errorText}");
-            return false;
         }
         catch (Exception ex)
         {
-            Utilities.Logger.Error("Lỗi kết nối khi gửi Telegram", ex);
-            return false;
+            Logger.Error("Lỗi kết nối tới máy chủ bot", ex);
+            return TelegramResult.Unavailable;
         }
     }
 }
+
+internal sealed class TelegramEvent
+{
+    public string Code { get; set; } = string.Empty;
+    public string Type { get; set; } = string.Empty;
+    public string VpsIp { get; set; } = string.Empty;
+    public string? LoginIp { get; set; }
+    public string? Action { get; set; }
+    public string? Time { get; set; }
+}
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+[JsonSerializable(typeof(TelegramEvent))]
+internal partial class TelegramJsonContext : JsonSerializerContext;

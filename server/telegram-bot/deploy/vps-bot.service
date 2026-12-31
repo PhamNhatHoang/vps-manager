@@ -1,0 +1,34 @@
+# /etc/systemd/system/vps-bot.service
+[Unit]
+Description=Bot Telegram cho VPS Manager (@vps_cloudsun_bot)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=vpsbot
+Group=vpsbot
+WorkingDirectory=/opt/vps-bot/current
+EnvironmentFile=/opt/vps-bot/shared/.env
+Environment=NODE_ENV=production
+Environment=PORT=4000
+Environment=HOSTNAME=127.0.0.1
+ExecStart=/usr/local/bin/node server.js
+Restart=always
+RestartSec=3
+TimeoutStopSec=15
+MemoryHigh=160M
+MemoryMax=256M
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

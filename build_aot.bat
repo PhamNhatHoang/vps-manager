@@ -1,47 +1,45 @@
 @echo off
-setlocal enabledelayedexpansion
+setlocal
+
+:: Native AOT can vswhere.exe de tim trinh lien ket C++ cua Visual Studio
+set "PATH=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer;%PATH%"
 
 echo ===================================================
-echo   VPSManager - Bat Dau Native AOT Publish
+echo   VPS Manager + Download Tools - Native AOT Publish
 echo ===================================================
 
-:: Thu muc chua file script bat
 set "ROOT_DIR=%~dp0"
-set "PROJECT_PATH=%ROOT_DIR%src\VPSManager\VPSManager.csproj"
-set "PUBLISH_DIR=%ROOT_DIR%src\VPSManager\bin\Release\net10.0\win-x64\publish"
 set "OUTPUT_DIR=%ROOT_DIR%output"
-
-echo [*] Dang bien dich Native AOT (Release, win-x64)...
-dotnet publish "%PROJECT_PATH%" -c Release -r win-x64 /p:PublishAot=true /p:SelfContained=true
-
-if %ERRORLEVEL% neq 0 (
-    echo.
-    echo [!] Loi: Bien dich Native AOT that bai!
-    pause
-    exit /b %ERRORLEVEL%
-)
-
-echo.
-echo [*] Dang khoi tao thu muc dau ra: %OUTPUT_DIR%
 if not exist "%OUTPUT_DIR%" mkdir "%OUTPUT_DIR%"
 
-echo [*] Dang sao chep cac file ung dung da bien dich vao: %OUTPUT_DIR%
-xcopy "%PUBLISH_DIR%\*.*" "%OUTPUT_DIR%\" /y /e /i
+:: Hai ung dung dung chung cac file .dll nen dat cung mot thu muc
+call :publish VPSManager || goto :failed
+call :publish DownloadTools || goto :failed
 
-echo [*] Dang loai bo cac file .pdb khong can thiet de toi uu dung luong...
-if exist "%OUTPUT_DIR%\libHarfBuzzSharp.pdb" del "%OUTPUT_DIR%\libHarfBuzzSharp.pdb"
-if exist "%OUTPUT_DIR%\libSkiaSharp.pdb" del "%OUTPUT_DIR%\libSkiaSharp.pdb"
-if exist "%OUTPUT_DIR%\VPSManager.pdb" del "%OUTPUT_DIR%\VPSManager.pdb"
+echo [*] Dang loai bo cac file .pdb khong can thiet...
+del /q "%OUTPUT_DIR%\*.pdb" 2>nul
 
-if %ERRORLEVEL% equ 0 (
-    echo.
-    echo ===================================================
-    echo   [THANH CONG] Bien dich va sao chep hoan tat!
-    echo   File chay duoc luu tai: %OUTPUT_DIR%\VPSManager.exe
-    echo ===================================================
-) else (
-    echo.
-    echo [!] Loi: Sao chep file sang thu muc output that bai!
-)
-
+echo.
+echo ===================================================
+echo   [THANH CONG] Cac file chay duoc luu tai:
+echo   %OUTPUT_DIR%\VPSManager.exe
+echo   %OUTPUT_DIR%\DownloadTools.exe
+echo ===================================================
 pause
+exit /b 0
+
+:publish
+echo.
+echo [*] Dang bien dich %1 (Release, win-x64)...
+dotnet publish "%ROOT_DIR%src\%1\%1.csproj" -c Release -r win-x64
+if errorlevel 1 exit /b 1
+xcopy "%ROOT_DIR%src\%1\bin\Release\net10.0\win-x64\publish\*.*" "%OUTPUT_DIR%\" /y /e /i /q
+if errorlevel 1 exit /b 1
+exit /b 0
+
+:failed
+echo.
+echo [!] Loi: Bien dich hoac sao chep that bai!
+echo     Neu bao Sharing violation: hay dong VPS Manager va Download Tools roi chay lai.
+pause
+exit /b 1

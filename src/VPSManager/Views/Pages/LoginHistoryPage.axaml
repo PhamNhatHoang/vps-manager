@@ -1,0 +1,43 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:VPSManager.ViewModels"
+             xmlns:models="using:VPSManager.Models"
+             xmlns:views="using:VPSManager.Views"
+             xmlns:controls="using:VPSManager.Controls"
+             x:Class="VPSManager.Views.Pages.LoginHistoryPage"
+             x:DataType="vm:LoginLogsTabViewModel">
+  <Grid RowDefinitions="Auto,Auto,*" RowSpacing="10" Margin="16,14">
+    <Grid ColumnDefinitions="*,Auto">
+      <StackPanel>
+        <TextBlock Classes="pageTitle" Text="Lịch sử đăng nhập"/>
+        <TextBlock Classes="muted" Text="200 lần đăng nhập RDP gần nhất."/>
+      </StackPanel>
+      <Button Grid.Column="1" Classes="secondary" Content="Làm mới" Command="{Binding RefreshLogsCommand}" VerticalAlignment="Center"/>
+    </Grid>
+
+    <Border Grid.Row="1" Classes="warning" IsVisible="{Binding HasEventLogWarning}">
+      <TextBlock Text="{Binding EventLogWarning, StringFormat=Nhật ký chưa đầy đủ. {0}}" TextWrapping="Wrap"/>
+    </Border>
+
+    <Border Grid.Row="2" Classes="card" Padding="1" ClipToBounds="True">
+      <DataGrid ItemsSource="{Binding Logs}" AutoGenerateColumns="False" IsReadOnly="True"
+                CanUserSortColumns="False" GridLinesVisibility="Horizontal" HeadersVisibility="Column"
+                HorizontalGridLinesBrush="{StaticResource LineBrush}" RowHeight="28" FontSize="12">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="Thời gian" Binding="{Binding TimeCreated, StringFormat={}{0:dd/MM/yyyy HH:mm:ss}}" Width="180" FontSize="12"/>
+          <DataGridTextColumn Header="Tài khoản" Binding="{Binding Username}" Width="*" FontSize="12"/>
+          <DataGridTextColumn Header="Địa chỉ IP" Binding="{Binding IpAddress}" Width="*" FontSize="12"/>
+          <DataGridTemplateColumn Header="Kết quả" Width="130">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate DataType="models:LoginLogItem">
+                <TextBlock Text="{Binding StatusText}" Foreground="{Binding StatusColor}" FontSize="12" FontWeight="SemiBold" Margin="12,0" VerticalAlignment="Center"/>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+        </DataGrid.Columns>
+      </DataGrid>
+    </Border>
+    <TextBlock Grid.Row="2" Classes="muted" Text="Chưa có lần đăng nhập nào." IsVisible="{Binding HasNoLogs}"
+               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+  </Grid>
+</UserControl>

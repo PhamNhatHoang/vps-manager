@@ -19,7 +19,7 @@ public partial class MemoryService
     {
         int successCount = 0;
         int failCount = 0;
-        long totalMemoryBefore = GetTotalMemoryInUseBytes();
+        long totalMemoryBefore = SystemInfoService.GetUsedMemoryBytes();
 
         try
         {
@@ -69,33 +69,20 @@ public partial class MemoryService
             GC.WaitForPendingFinalizers();
             GC.Collect();
 
-            long totalMemoryAfter = GetTotalMemoryInUseBytes();
+            long totalMemoryAfter = SystemInfoService.GetUsedMemoryBytes();
             double freedMb = (totalMemoryBefore - totalMemoryAfter) / (1024.0 * 1024.0);
             
             if (freedMb < 0) freedMb = 0;
 
-            statusMsg = $"Thành công giải phóng {successCount} tiến trình. Tiết kiệm ~{freedMb:F1} MB RAM.";
-            Utilities.Logger.Info(statusMsg);
+            statusMsg = freedMb >= 1 ? $"đã giải phóng {freedMb:0} MB" : "không còn RAM thừa để giải phóng";
+            Utilities.Logger.Info($"Dọn RAM: {statusMsg} ({successCount} tiến trình, {failCount} bị từ chối)");
             return true;
         }
         catch (Exception ex)
         {
-            statusMsg = $"Lỗi dọn RAM: {ex.Message}";
+            statusMsg = ex.Message;
             Utilities.Logger.Error("Lỗi dọn dẹp RAM hệ thống", ex);
             return false;
-        }
-    }
-
-    private static long GetTotalMemoryInUseBytes()
-    {
-        try
-        {
-            using var pc = Process.GetCurrentProcess();
-            return GC.GetTotalMemory(false);
-        }
-        catch
-        {
-            return 0;
         }
     }
 }

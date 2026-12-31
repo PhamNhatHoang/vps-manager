@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.NetworkInformation;
 using System.Text.Json;
-using System.Text.RegularExpressions;
+using System.Threading;
 using Microsoft.Win32;
 using VPSManager.Models;
 using VPSManager.Utilities;
@@ -18,6 +20,12 @@ public class SecurityService
 
     private readonly List<BlockedIpItem> _blockedIps = new();
     private readonly object _lock = new();
+    private readonly FailedLoginCounter _failedLogins = new();
+    private readonly object _autoBlockLock = new();
+    private long _lastFailedRecordId;
+    private readonly object _ipsecLock = new();
+    private bool _isApplied;
+    private List<IpRange> _allowedForRdp = [];
     private static readonly string BlockedIpsCacheFile = Path.Combine(AppContext.BaseDirectory, "blocked_ips.json");
 
     private SecurityService()
@@ -52,7 +60,10 @@ public class SecurityService
         }
     }
 
-    // --- 1. QUẢN LÝ TỰ ĐỘNG CHẶN IP & FIREWALL ---
+    // --- 1. CHẶN IP ---
+
+    /// <summary>Lý do chưa chặn được bằng IPsec, rỗng nếu mọi thứ bình thường.</summary>
+    public string ProtectionError { get; private set; } = string.Empty;
 
     public List<BlockedIpItem> GetBlockedIps()
     {
@@ -62,186 +73,211 @@ public class SecurityService
         }
     }
 
-    public bool BlockIp(string ip, string reason, out string error)
+    /// <summary>
+    /// Áp dụng danh sách đã lưu vào IPsec, chạy một lần mỗi khi mở ứng dụng.
+    /// Bản cũ chặn bằng Windows Firewall nên có thể chưa từng có tác dụng. Vì vậy bỏ qua những gì sẽ ngắt phiên RDP đang mở.
+    /// </summary>
+    public void EnsureApplied()
     {
-        return BlockIp(ip, reason, 0, out error);
+        lock (_ipsecLock)
+        {
+            if (_isApplied || !AdminService.Instance.IsRunningAsAdmin()) return;
+
+            var sessions = GetConnectedLoginIps();
+            List<BlockedIpItem> inUse;
+            lock (_lock)
+            {
+                inUse = _blockedIps.Where(x => IpRange.TryParse(x.IpAddress) is { } range && sessions.Any(range.Contains)).ToList();
+                if (inUse.Count > 0)
+                {
+                    _blockedIps.RemoveAll(inUse.Contains);
+                    SaveBlockedIpsCache();
+                }
+            }
+            foreach (var item in inUse)
+                ActivityService.Instance.Add(ActivityService.Security, $"Gỡ chặn {item.IpAddress} vì đang đăng nhập", false);
+
+            var settings = SettingsService.Instance.Settings;
+            _allowedForRdp = settings.WhitelistOnlyEnabled ? ParseList(settings.WhitelistIps) : [];
+            if (_allowedForRdp.Count > 0 && FindUncovered(_allowedForRdp, sessions).Count > 0)
+            {
+                _allowedForRdp = [];
+                settings.WhitelistOnlyEnabled = false;
+                SettingsService.Instance.SaveSettings();
+                ActivityService.Instance.Add(ActivityService.Security, "Tắt giới hạn IP vì thiếu IP đang đăng nhập", false);
+            }
+
+            TryRebuild(out _);
+        }
+    }
+
+    public static List<IpRange> ParseList(string text) =>
+        text.Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries).Select(IpRange.TryParse).OfType<IpRange>().ToList();
+
+    /// <summary>Các IP đang kết nối RDP và đã đăng nhập thành công, không tính bên đang dò mật khẩu.</summary>
+    public static List<IPAddress> GetConnectedLoginIps()
+    {
+        int port = RdpService.Instance.GetCurrentRdpPort();
+        var connected = IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpConnections()
+            .Where(x => x.LocalEndPoint.Port == port && x.State == TcpState.Established)
+            .Select(x => x.RemoteEndPoint.Address.IsIPv4MappedToIPv6 ? x.RemoteEndPoint.Address.MapToIPv4() : x.RemoteEndPoint.Address)
+            .ToHashSet();
+        if (connected.Count == 0) return [];
+        connected.IntersectWith(EventLogService.Instance.GetSuccessfulLoginIps());
+        return connected.ToList();
+    }
+
+    public static List<IPAddress> FindUncovered(IReadOnlyCollection<IpRange> allowed, IEnumerable<IPAddress> addresses) =>
+        addresses.Where(address => !allowed.Any(range => range.Contains(address))).ToList();
+
+    private bool TryRebuild(out string error, params int[] extraRdpPorts)
+    {
+        error = string.Empty;
+        try
+        {
+            List<IpRange> blocked;
+            lock (_lock) blocked = _blockedIps.Select(x => IpRange.TryParse(x.IpAddress)).OfType<IpRange>().ToList();
+            IpsecService.Rebuild(blocked, _allowedForRdp, [RdpService.Instance.GetCurrentRdpPort(), .. extraRdpPorts]);
+            _isApplied = true;
+        }
+        catch (Exception ex)
+        {
+            _isApplied = false;
+            error = ex.Message;
+            Logger.Error("Không áp dụng được IPsec", ex);
+        }
+        ProtectionError = error;
+        return error.Length == 0;
     }
 
     public bool BlockIp(string ip, string reason, int failedAttempts, out string error)
     {
-        error = string.Empty;
-        if (string.IsNullOrWhiteSpace(ip))
-        {
-            error = "Địa chỉ IP không hợp lệ.";
-            return false;
-        }
-
         ip = ip.Trim();
-
-        if (!IsValidIpAddressOrCidr(ip))
+        if (IpRange.TryParse(ip) is not { } range)
         {
-            error = $"'{ip}' không phải là địa chỉ IP (IPv4/IPv6) hợp lệ (Ví dụ hợp lệ: 14.241.12.34 hoặc 1.2.3.0/24).";
+            error = $"'{ip}' không phải IP hợp lệ.";
             return false;
         }
-
-        if (ip == "127.0.0.1" || ip == "::1" || ip.Equals("Local Console", StringComparison.OrdinalIgnoreCase) || ip.Equals("Không rõ", StringComparison.OrdinalIgnoreCase))
+        if (range.Contains(IPAddress.Loopback) || range.Contains(IPAddress.IPv6Loopback))
         {
-            error = "Không thể chặn IP cục bộ hoặc IP không xác định.";
+            error = "Đây là IP của chính máy này.";
             return false;
         }
-
         if (!AdminService.Instance.IsRunningAsAdmin())
         {
-            error = "Yêu cầu quyền Administrator để cấu hình Firewall.";
+            error = "Cần quyền Administrator.";
             return false;
         }
 
-        try
+        lock (_ipsecLock)
         {
-            // Thêm rule Firewall chặn IP
-            string ruleName = $"VPSManager_Block_{ip.Replace(':', '_').Replace('/', '_')}";
-            var psi = new ProcessStartInfo
-            {
-                FileName = "netsh",
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true
-            };
-            psi.ArgumentList.Add("advfirewall");
-            psi.ArgumentList.Add("firewall");
-            psi.ArgumentList.Add("add");
-            psi.ArgumentList.Add("rule");
-            psi.ArgumentList.Add($"name={ruleName}");
-            psi.ArgumentList.Add("dir=in");
-            psi.ArgumentList.Add("action=block");
-            psi.ArgumentList.Add($"remoteip={ip}");
-
-            using (var proc = Process.Start(psi))
-            {
-                string stdErr = proc?.StandardError.ReadToEnd() ?? string.Empty;
-                string stdOut = proc?.StandardOutput.ReadToEnd() ?? string.Empty;
-                proc?.WaitForExit();
-
-                if (proc != null && proc.ExitCode != 0)
-                {
-                    error = !string.IsNullOrWhiteSpace(stdErr) ? stdErr.Trim() : (!string.IsNullOrWhiteSpace(stdOut) ? stdOut.Trim() : "Không thể thêm rule vào Windows Firewall.");
-                    return false;
-                }
-            }
-
+            EnsureApplied();
+            ip = range.ToString();
+            var item = new BlockedIpItem(ip, DateTime.Now, failedAttempts, reason);
+            BlockedIpItem? previous;
+            bool hadOthers;
             lock (_lock)
             {
-                _blockedIps.RemoveAll(x => x.IpAddress.Equals(ip, StringComparison.OrdinalIgnoreCase));
-                _blockedIps.Add(new BlockedIpItem(
-                    IpAddress: ip,
-                    BlockedAt: DateTime.Now,
-                    FailedAttempts: failedAttempts,
-                    Reason: reason
-                ));
-                SaveBlockedIpsCache();
+                previous = _blockedIps.FirstOrDefault(x => x.IpAddress.Equals(ip, StringComparison.OrdinalIgnoreCase));
+                if (previous != null) _blockedIps.Remove(previous);
+                hadOthers = _blockedIps.Count > 0;
+                _blockedIps.Add(item);
             }
 
+            // Thêm riêng IP mới cho nhanh. Chưa có gì để thêm vào hoặc bị lỗi thì dựng lại từ đầu
+            bool success = _isApplied && IpsecService.IsActive() && hadOthers && previous == null && TryRun(() => IpsecService.AddBlock(range));
+            error = string.Empty;
+            if (!success && !TryRebuild(out error))
+            {
+                lock (_lock)
+                {
+                    _blockedIps.Remove(item);
+                    if (previous != null) _blockedIps.Add(previous);
+                }
+                return false;
+            }
+
+            lock (_lock) SaveBlockedIpsCache();
             Logger.Info($"[BẢO MẬT] Đã chặn IP: {ip} - Lý do: {reason}");
             return true;
         }
-        catch (Exception ex)
+    }
+
+    public bool UnblockIp(string ip, out string error) => Unblock(x => x.IpAddress.Equals(ip.Trim(), StringComparison.OrdinalIgnoreCase), out error);
+
+    public bool UnblockAllIps(out string error) => Unblock(_ => true, out error);
+
+    private bool Unblock(Func<BlockedIpItem, bool> filter, out string error)
+    {
+        if (!AdminService.Instance.IsRunningAsAdmin())
         {
-            error = ex.Message;
-            Logger.Error($"Lỗi khi chặn IP {ip}", ex);
+            error = "Cần quyền Administrator.";
             return false;
+        }
+
+        lock (_ipsecLock)
+        {
+            EnsureApplied();
+            List<BlockedIpItem> removed;
+            int remaining;
+            lock (_lock)
+            {
+                removed = _blockedIps.Where(filter).ToList();
+                _blockedIps.RemoveAll(removed.Contains);
+                remaining = _blockedIps.Count;
+            }
+
+            error = string.Empty;
+            bool success = _isApplied && IpsecService.IsActive() && removed.Count == 1 && remaining > 0
+                && IpRange.TryParse(removed[0].IpAddress) is { } range && TryRun(() => IpsecService.RemoveBlock(range));
+            if (!success && !TryRebuild(out error))
+            {
+                lock (_lock) _blockedIps.AddRange(removed);
+                return false;
+            }
+
+            foreach (var item in removed)
+            {
+                _failedLogins.Forgive(item.IpAddress, DateTime.Now);
+                RemoveLegacyFirewallRule(item.IpAddress);
+                Logger.Info($"[BẢO MẬT] Đã mở chặn IP: {item.IpAddress}");
+            }
+            lock (_lock) SaveBlockedIpsCache();
+            return true;
         }
     }
 
-    public bool UnblockIp(string ip, out string error)
+    private static bool TryRun(Action action)
     {
-        error = string.Empty;
-        if (string.IsNullOrWhiteSpace(ip))
-        {
-            error = "Địa chỉ IP không hợp lệ.";
-            return false;
-        }
-
-        ip = ip.Trim();
-        if (!AdminService.Instance.IsRunningAsAdmin())
-        {
-            error = "Yêu cầu quyền Administrator để cấu hình Firewall.";
-            return false;
-        }
-
         try
         {
-            string ruleName = $"VPSManager_Block_{ip.Replace(':', '_')}";
-            var psi = new ProcessStartInfo
-            {
-                FileName = "netsh",
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true
-            };
-            psi.ArgumentList.Add("advfirewall");
-            psi.ArgumentList.Add("firewall");
-            psi.ArgumentList.Add("delete");
-            psi.ArgumentList.Add("rule");
-            psi.ArgumentList.Add($"name={ruleName}");
-
-            using (var proc = Process.Start(psi))
-            {
-                proc?.WaitForExit();
-            }
-
-            lock (_lock)
-            {
-                _blockedIps.RemoveAll(x => x.IpAddress.Equals(ip, StringComparison.OrdinalIgnoreCase));
-                SaveBlockedIpsCache();
-            }
-
-            Logger.Info($"[BẢO MẬT] Đã mở chặn IP: {ip}");
+            action();
             return true;
         }
         catch (Exception ex)
         {
-            error = ex.Message;
-            Logger.Error($"Lỗi khi mở chặn IP {ip}", ex);
+            Logger.Warn($"Sửa IPsec trực tiếp không được, sẽ dựng lại: {ex.Message}");
             return false;
         }
     }
 
-    public bool UnblockAllIps(out string error)
-    {
-        error = string.Empty;
-        if (!AdminService.Instance.IsRunningAsAdmin())
-        {
-            error = "Yêu cầu quyền Administrator.";
-            return false;
-        }
+    /// <summary>Bản trước 2.0 chặn bằng Windows Firewall, gỡ chặn thì phải xóa cả rule đó.</summary>
+    private static void RemoveLegacyFirewallRule(string ip) =>
+        RunFirewallCommand("delete", "rule", $"name=VPSManager_Block_{ip.Replace(':', '_').Replace('/', '_')}");
 
+    private static void RunFirewallCommand(params string[] arguments)
+    {
         try
         {
-            List<BlockedIpItem> list;
-            lock (_lock)
-            {
-                list = _blockedIps.ToList();
-            }
-
-            foreach (var item in list)
-            {
-                UnblockIp(item.IpAddress, out _);
-            }
-
-            lock (_lock)
-            {
-                _blockedIps.Clear();
-                SaveBlockedIpsCache();
-            }
-
-            Logger.Info("[BẢO MẬT] Đã xóa toàn bộ IP trong danh sách chặn.");
-            return true;
+            var info = new ProcessStartInfo("netsh") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+            foreach (string argument in (string[])["advfirewall", "firewall", .. arguments]) info.ArgumentList.Add(argument);
+            using var process = Process.Start(info);
+            process?.StandardOutput.ReadToEnd();
+            process?.WaitForExit();
         }
         catch (Exception ex)
         {
-            error = ex.Message;
-            return false;
+            Logger.Warn($"Không dọn được rule Windows Firewall cũ: {ex.Message}");
         }
     }
 
@@ -250,22 +286,18 @@ public class SecurityService
         if (threshold <= 0) threshold = 5;
         int blockedCount = 0;
 
+        // Lượt trước còn đang chặn IP thì bỏ qua lượt này, tránh đếm trùng
+        if (!Monitor.TryEnter(_autoBlockLock)) return 0;
+
         try
         {
-            var logs = EventLogService.Instance.GetRdpLogins(out _, 100);
-            var recentFails = logs
-                .Where(x => !x.IsSuccess && 
-                            !string.IsNullOrWhiteSpace(x.IpAddress) && 
-                            x.IpAddress != "127.0.0.1" && 
-                            x.IpAddress != "::1" && 
-                            !x.IpAddress.Equals("Local Console", StringComparison.OrdinalIgnoreCase) && 
-                            !x.IpAddress.Equals("Không rõ", StringComparison.OrdinalIgnoreCase) &&
-                            x.TimeCreated >= DateTime.Now.AddMinutes(-30))
-                .GroupBy(x => x.IpAddress)
-                .Select(g => new { Ip = g.Key, Count = g.Count() })
-                .Where(x => x.Count >= threshold)
-                .ToList();
+            // Mỗi lượt chỉ đọc các bản ghi mới, bộ đếm giữ đủ 30 phút
+            var (logins, lastRecordId) = EventLogService.Instance.ReadFailedLogins(DateTime.Now - FailedLoginCounter.Window, _lastFailedRecordId);
+            _failedLogins.Add(logins);
+            _lastFailedRecordId = lastRecordId;
+            var recentFails = _failedLogins.GetOverLimit(threshold, DateTime.Now);
 
+            List<IPAddress>? sessions = null;
             foreach (var fail in recentFails)
             {
                 bool alreadyBlocked;
@@ -274,24 +306,30 @@ public class SecurityService
                     alreadyBlocked = _blockedIps.Any(x => x.IpAddress.Equals(fail.Ip, StringComparison.OrdinalIgnoreCase));
                 }
 
+                // Chủ VPS gõ sai vài lần rồi vào được, hoặc dùng chung mạng với máy gõ sai: không được ngắt phiên của họ
                 if (!alreadyBlocked)
                 {
-                    if (BlockIp(fail.Ip, $"Tự động chặn do đăng nhập sai {fail.Count} lần trong 30 phút", fail.Count, out string err))
+                    sessions ??= GetConnectedLoginIps();
+                    if (IpRange.TryParse(fail.Ip) is { } range && sessions.Any(range.Contains)) continue;
+                }
+
+                if (!alreadyBlocked)
+                {
+                    if (BlockIp(fail.Ip, $"Sai {fail.Count} lần trong 30 phút", fail.Count, out string err))
                     {
                         blockedCount++;
                         // Bắn thông báo qua Telegram nếu bật
                         var settings = SettingsService.Instance.Settings;
-                        if (settings.TelegramEnabled && !string.IsNullOrWhiteSpace(settings.TelegramChatId))
+                        if (settings.TelegramEnabled && !string.IsNullOrWhiteSpace(settings.TelegramLinkCode))
                         {
-                            _ = TelegramService.Instance.SendAlertAsync(
-                                settings.TelegramChatId, 
-                                $"[TỰ ĐỘNG CHẶN] Phát hiện dò mật khẩu ({fail.Count} lần thất bại)", 
-                                "Kẻ tấn công", 
-                                fail.Ip, 
-                                DateTime.Now, 
-                                false
-                            );
+                            _ = TelegramService.Instance.SendBlockedAsync(settings.TelegramLinkCode, fail.Ip,
+                                $"Đăng nhập sai {fail.Count} lần trong 30 phút");
                         }
+                    }
+                    else
+                    {
+                        Logger.Warn($"Không tự chặn được {fail.Ip}: {err}");
+                        break; // IPsec đang lỗi thì các IP sau cũng vậy, để lượt sau thử lại
                     }
                 }
             }
@@ -300,149 +338,54 @@ public class SecurityService
         {
             Logger.Error("Lỗi trong quá trình kiểm tra Auto Block IP", ex);
         }
+        finally
+        {
+            Monitor.Exit(_autoBlockLock);
+        }
 
         return blockedCount;
     }
 
-    // --- 2. CHÍNH SÁCH KHÓA TÀI KHOẢN (ACCOUNT LOCKOUT POLICY) ---
+    // --- 2. GIỚI HẠN IP KẾT NỐI RDP (IP WHITELIST) ---
 
-    public bool GetAccountLockoutThreshold(out int threshold)
+    /// <summary>Chỉ cho các IP này vào RDP. Danh sách rỗng là mở cho mọi IP.</summary>
+    public bool SetAllowedRdpIps(List<IpRange> allowed, out string error)
     {
-        threshold = 0;
-        try
-        {
-            var psi = new ProcessStartInfo
-            {
-                FileName = "net",
-                Arguments = "accounts",
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true
-            };
-
-            using var proc = Process.Start(psi);
-            if (proc != null)
-            {
-                string output = proc.StandardOutput.ReadToEnd();
-                proc.WaitForExit();
-
-                // Tìm dòng "Lockout threshold" hoặc "Ngưỡng khóa"
-                var match = Regex.Match(output, @"(?:Lockout threshold|Ngưỡng khóa|lockout threshold)\D+(\d+)", RegexOptions.IgnoreCase);
-                if (match.Success && int.TryParse(match.Groups[1].Value, out int val))
-                {
-                    threshold = val;
-                    return true;
-                }
-                if (output.Contains("Never", StringComparison.OrdinalIgnoreCase) || output.Contains("Không bao giờ", StringComparison.OrdinalIgnoreCase))
-                {
-                    threshold = 0;
-                    return true;
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            Logger.Error("Không thể lấy trạng thái Account Lockout", ex);
-        }
-        return false;
-    }
-
-    public bool SetAccountLockout(int threshold, int durationMinutes, int windowMinutes, out string error)
-    {
-        error = string.Empty;
         if (!AdminService.Instance.IsRunningAsAdmin())
         {
-            error = "Yêu cầu quyền Administrator.";
+            error = "Cần quyền Administrator.";
             return false;
         }
 
-        try
+        lock (_ipsecLock)
         {
-            string args = threshold > 0 
-                ? $"accounts /lockoutthreshold:{threshold} /lockoutduration:{durationMinutes} /lockoutwindow:{windowMinutes}"
-                : "accounts /lockoutthreshold:0";
-
-            var psi = new ProcessStartInfo
+            EnsureApplied();
+            var previous = _allowedForRdp;
+            _allowedForRdp = allowed;
+            if (!TryRebuild(out error))
             {
-                FileName = "net",
-                Arguments = args,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true
-            };
-
-            using var proc = Process.Start(psi);
-            proc?.WaitForExit();
-
-            if (proc != null && proc.ExitCode == 0)
-            {
-                Logger.Info($"[BẢO MẬT] Đã cập nhật Account Lockout Policy (Threshold: {threshold})");
-                return true;
+                _allowedForRdp = previous;
+                TryRebuild(out _);
+                return false;
             }
-
-            string outMsg = proc?.StandardOutput.ReadToEnd() ?? string.Empty;
-            error = string.IsNullOrWhiteSpace(outMsg) ? "Cập nhật chính sách khóa tài khoản thất bại." : outMsg.Trim();
-            return false;
-        }
-        catch (Exception ex)
-        {
-            error = ex.Message;
-            Logger.Error("Lỗi thiết lập Account Lockout Policy", ex);
-            return false;
+            // Bản cũ giới hạn ngay trên rule này
+            if (allowed.Count == 0) RunFirewallCommand("set", "rule", "name=VPSManager_RDP", "new", "remoteip=any");
+            return true;
         }
     }
 
-    // --- 3. GIỚI HẠN IP KẾT NỐI RDP (IP WHITELIST) ---
-
-    public bool SetRdpIpScope(string allowedIps, out string error)
+    /// <summary>Giới hạn IP phải đi theo cổng mới. Giữ cả cổng cũ vì Windows còn dùng nó tới khi khởi động lại.</summary>
+    public bool ApplyRdpPortChange(int oldPort, out string error)
     {
-        error = string.Empty;
-        if (!AdminService.Instance.IsRunningAsAdmin())
+        lock (_ipsecLock)
         {
-            error = "Yêu cầu quyền Administrator.";
-            return false;
-        }
-
-        try
-        {
-            string scope = string.IsNullOrWhiteSpace(allowedIps) ? "any" : allowedIps.Trim();
-
-            var psi = new ProcessStartInfo
-            {
-                FileName = "netsh",
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true
-            };
-            psi.ArgumentList.Add("advfirewall");
-            psi.ArgumentList.Add("firewall");
-            psi.ArgumentList.Add("set");
-            psi.ArgumentList.Add("rule");
-            psi.ArgumentList.Add("name=VPSManager_RDP");
-            psi.ArgumentList.Add($"new");
-            psi.ArgumentList.Add($"remoteip={scope}");
-
-            using var proc = Process.Start(psi);
-            proc?.WaitForExit();
-
-            if (proc != null && proc.ExitCode == 0)
-            {
-                Logger.Info($"[BẢO MẬT] Đã cập nhật giới hạn IP RDP: {scope}");
-                return true;
-            }
-
-            error = "Không thể cập nhật cấu hình Remote IP trên Firewall rule VPSManager_RDP.";
-            return false;
-        }
-        catch (Exception ex)
-        {
-            error = ex.Message;
-            Logger.Error("Lỗi cập nhật IP Whitelist", ex);
-            return false;
+            EnsureApplied();
+            error = string.Empty;
+            return _allowedForRdp.Count == 0 || TryRebuild(out error, oldPort);
         }
     }
 
-    // --- 4. BẮT BUỘC XÁC THỰC NLA (NETWORK LEVEL AUTHENTICATION) ---
+    // --- 3. BẮT BUỘC XÁC THỰC NLA (NETWORK LEVEL AUTHENTICATION) ---
 
     public bool IsNlaEnabled()
     {
@@ -470,7 +413,7 @@ public class SecurityService
         error = string.Empty;
         if (!AdminService.Instance.IsRunningAsAdmin())
         {
-            error = "Yêu cầu quyền Administrator.";
+            error = "Cần quyền Administrator.";
             return false;
         }
 
@@ -559,29 +502,5 @@ public class SecurityService
         {
             Logger.Warn($"Không thể lưu cache blocked_ips.json: {ex.Message}");
         }
-    }
-
-    public static bool IsValidIpAddressOrCidr(string ipStr)
-    {
-        if (string.IsNullOrWhiteSpace(ipStr)) return false;
-
-        ipStr = ipStr.Trim();
-
-        // Kiểm tra định dạng dải CIDR (ví dụ 14.241.0.0/16)
-        if (ipStr.Contains('/'))
-        {
-            var parts = ipStr.Split('/');
-            if (parts.Length == 2 && 
-                System.Net.IPAddress.TryParse(parts[0], out _) && 
-                int.TryParse(parts[1], out int prefix) && 
-                prefix >= 0 && prefix <= 128)
-            {
-                return true;
-            }
-            return false;
-        }
-
-        // Kiểm tra IP đơn lẻ (IPv4 hoặc IPv6)
-        return System.Net.IPAddress.TryParse(ipStr, out _);
     }
 }

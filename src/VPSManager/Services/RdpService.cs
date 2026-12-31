@@ -37,37 +37,45 @@ public class RdpService
         error = string.Empty;
         if (!AdminService.Instance.IsRunningAsAdmin())
         {
-            error = "Yêu cầu quyền Administrator để thực hiện thao tác này.";
+            error = "Cần quyền Administrator.";
             return false;
         }
 
+        int oldPort = GetCurrentRdpPort();
         try
         {
             using (var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp", true))
             {
                 if (key == null)
                 {
-                    error = "Không tìm thấy khóa Registry cấu hình RDP.";
+                    error = "Không tìm thấy cấu hình RDP trong Registry.";
                     return false;
                 }
                 key.SetValue("PortNumber", newPort, RegistryValueKind.DWord);
             }
 
-            // Tự động cấu hình Firewall cho port mới
-            if (UpdateFirewallRule(newPort, out string fwError))
+            if (!SecurityService.Instance.ApplyRdpPortChange(oldPort, out string ipsecError))
+            {
+                error = $"Đã đổi cổng nhưng chưa giới hạn được IP: {ipsecError}";
+                return false;
+            }
+
+            // Firewall đang tắt thì không cần mở cổng, và lệnh thêm rule cũng sẽ báo lỗi
+            string fwError = string.Empty;
+            if (!IpsecService.IsServiceRunning("MpsSvc") || UpdateFirewallRule(newPort, out fwError))
             {
                 Utilities.Logger.Info($"Đã đổi cổng RDP sang {newPort} thành công và thiết lập Firewall.");
                 return true;
             }
             else
             {
-                error = $"Ghi Registry thành công nhưng cấu hình Firewall lỗi: {fwError}";
+                error = $"Đã đổi cổng nhưng Firewall lỗi: {fwError}";
                 return false;
             }
         }
         catch (Exception ex)
         {
-            error = $"Lỗi thay đổi cổng RDP: {ex.Message}";
+            error = $"{ex.Message}";
             Utilities.Logger.Error("Lỗi đổi RDP Port", ex);
             return false;
         }
@@ -120,7 +128,7 @@ public class RdpService
                 pAddTcp?.WaitForExit();
                 if (pAddTcp?.ExitCode != 0)
                 {
-                    error = "Không thể thêm rule Firewall mới cho cổng TCP.";
+                    error = "Không mở được cổng mới trên Firewall.";
                     return false;
                 }
             }

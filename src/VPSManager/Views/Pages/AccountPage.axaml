@@ -1,0 +1,69 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:VPSManager.ViewModels"
+             xmlns:models="using:VPSManager.Models"
+             xmlns:views="using:VPSManager.Views"
+             xmlns:controls="using:VPSManager.Controls"
+             x:Class="VPSManager.Views.Pages.AccountPage"
+             x:DataType="vm:VpsTabViewModel">
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="16,14" Spacing="10">
+      <StackPanel>
+        <TextBlock Classes="pageTitle" Text="Tài khoản &amp; RDP"/>
+        <TextBlock Classes="muted" Text="Đổi cổng RDP, tên đăng nhập và mật khẩu."/>
+      </StackPanel>
+
+      <Border Classes="card">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel>
+              <TextBlock Classes="cardTitle" Text="Cổng RDP"/>
+              <TextBlock Classes="muted" Text="VPS khởi động lại sau khi đổi. Kết nối lại bằng IP:cổng mới." TextWrapping="Wrap"/>
+            </StackPanel>
+            <TextBlock Grid.Column="1" Classes="body" FontWeight="SemiBold" Text="{Binding RdpPort, StringFormat=Hiện tại: {0}}" VerticalAlignment="Center"/>
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBox Text="{Binding NewRdpPortText}" PlaceholderText="Cổng mới (1025-65535)"/>
+            <Button Grid.Column="1" Classes="primary" MinWidth="120" Content="Đổi cổng" Command="{Binding ChangeRdpPortCommand}"/>
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+        <Border Classes="card">
+          <StackPanel Spacing="10">
+            <TextBlock Classes="cardTitle" Text="Tên đăng nhập"/>
+            <StackPanel Spacing="4">
+              <TextBlock Classes="muted" Text="Tài khoản"/>
+              <ComboBox ItemsSource="{Binding Usernames}" SelectedItem="{Binding SelectedRenameUsername}" HorizontalAlignment="Stretch"/>
+            </StackPanel>
+            <StackPanel Spacing="4">
+              <TextBlock Classes="muted" Text="Tên mới"/>
+              <TextBox Text="{Binding NewUsername}" PlaceholderText="3-20 ký tự, không dấu"/>
+            </StackPanel>
+            <Button Classes="primary" Content="Đổi tên đăng nhập" Command="{Binding ChangeUsernameCommand}" HorizontalAlignment="Stretch" Margin="0,6,0,0"/>
+          </StackPanel>
+        </Border>
+        <Border Grid.Column="1" Classes="card">
+          <StackPanel Spacing="10">
+            <TextBlock Classes="cardTitle" Text="Mật khẩu"/>
+            <StackPanel Spacing="4">
+              <TextBlock Classes="muted" Text="Tài khoản"/>
+              <ComboBox ItemsSource="{Binding Usernames}" SelectedItem="{Binding SelectedPasswordUsername}" HorizontalAlignment="Stretch"/>
+            </StackPanel>
+            <StackPanel Spacing="4">
+              <TextBlock Classes="muted" Text="Mật khẩu mới"/>
+              <TextBox Classes="revealPasswordButton" PasswordChar="●" Text="{Binding NewPassword}" PlaceholderText="8-32 ký tự, đủ hoa, thường, số, ký hiệu"/>
+            </StackPanel>
+            <Button Classes="primary" Content="Đổi mật khẩu" Command="{Binding ChangePasswordCommand}" HorizontalAlignment="Stretch" Margin="0,6,0,0"/>
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Classes="muted" Text="Mật khẩu mới lưu ở changepass.txt trên Desktop, nhớ xóa sau khi chép." TextWrapping="Wrap" VerticalAlignment="Center"/>
+        <Button Grid.Column="1" Classes="link" Content="Làm mới" Command="{Binding RefreshUsernamesCommand}"/>
+      </Grid>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

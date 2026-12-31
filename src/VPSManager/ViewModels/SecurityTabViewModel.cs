@@ -15,6 +15,10 @@ namespace VPSManager.ViewModels;
 public partial class SecurityTabViewModel : ViewModelBase, IDisposable
 {
     private readonly Timer _autoBlockTimer;
+    private readonly bool _isLoaded;
+
+    /// <summary>Khác rỗng nghĩa là các IP trong danh sách chưa thật sự bị chặn.</summary>
+    [ObservableProperty] private string _protectionError = string.Empty;
 
     // 1. Tự động Chặn IP
     [ObservableProperty] private bool _autoBlockEnabled = true;
@@ -25,21 +29,13 @@ public partial class SecurityTabViewModel : ViewModelBase, IDisposable
     [ObservableProperty] private bool _hasBlockedIps;
     [ObservableProperty] private bool _hasNoBlockedIps = true;
 
-    // 2. Chính Sách Khóa Tài Khoản
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(AccountLockoutButtonText))]
-    private bool _isAccountLockoutActive;
-    
-    [ObservableProperty] private string _accountLockoutStatusText = "Đang kiểm tra...";
-    public string AccountLockoutButtonText => IsAccountLockoutActive ? "Tắt" : "Bật";
-
-    // 3. Giới Hạn IP (Whitelist)
+    // 2. Giới Hạn IP (Whitelist)
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(WhitelistStatusSummary))]
     private bool _isWhitelistActive;
     
     [ObservableProperty] private string _whitelistIpText = string.Empty;
-    public string WhitelistStatusSummary => IsWhitelistActive ? "Đang bật Whitelist" : "Mở mọi IP";
+    public string WhitelistStatusSummary => IsWhitelistActive ? "Đang giới hạn" : "Mở mọi IP";
 
     public SecurityTabViewModel()
     {
@@ -57,11 +53,25 @@ public partial class SecurityTabViewModel : ViewModelBase, IDisposable
         IsWhitelistActive = settings.WhitelistOnlyEnabled;
         WhitelistIpText = settings.WhitelistIps;
 
+        _isLoaded = true;
+
         // Tải trạng thái ban đầu
         RefreshData();
 
+        _ = ApplyProtectionAsync();
+
         // Timer kiểm tra và tự động block IP mỗi 10 giây
         _autoBlockTimer = new Timer(AutoBlockTimerCallback, null, 5000, 10000);
+    }
+
+    private async Task ApplyProtectionAsync()
+    {
+        await Task.Run(SecurityService.Instance.EnsureApplied);
+        Dispatcher.UIThread.Post(() =>
+        {
+            IsWhitelistActive = SettingsService.Instance.Settings.WhitelistOnlyEnabled;
+            RefreshData();
+        });
     }
 
     [RelayCommand]
@@ -69,6 +79,8 @@ public partial class SecurityTabViewModel : ViewModelBase, IDisposable
     {
         try
         {
+            ProtectionError = SecurityService.Instance.ProtectionError;
+
             // 1. Danh sách IP bị chặn
             var ips = SecurityService.Instance.GetBlockedIps();
             BlockedIps.Clear();
@@ -79,19 +91,6 @@ public partial class SecurityTabViewModel : ViewModelBase, IDisposable
             HasBlockedIps = BlockedIps.Count > 0;
             HasNoBlockedIps = BlockedIps.Count == 0;
             BlockedCountText = BlockedIps.Count > 0 ? $"Đã chặn {BlockedIps.Count} IP" : "Chưa chặn IP nào";
-
-            // 2. Trạng thái Account Lockout
-            if (SecurityService.Instance.GetAccountLockoutThreshold(out int threshold))
-            {
-                IsAccountLockoutActive = threshold > 0;
-                AccountLockoutStatusText = threshold > 0 
-                    ? $"Khóa 15 phút nếu sai {threshold} lần" 
-                    : "Không giới hạn số lần sai";
-            }
-            else
-            {
-                AccountLockoutStatusText = "Không xác định";
-            }
         }
         catch (Exception ex)
         {
@@ -118,6 +117,7 @@ public partial class SecurityTabViewModel : ViewModelBase, IDisposable
             int newBlocked = SecurityService.Instance.CheckAndAutoBlockBruteForceIps(threshold);
             if (newBlocked > 0)
             {
+                ActivityService.Instance.Add(ActivityService.Security, $"Tự động chặn {newBlocked} IP");
                 Dispatcher.UIThread.Post(() => RefreshData());
             }
         }
@@ -132,6 +132,7 @@ public partial class SecurityTabViewModel : ViewModelBase, IDisposable
         var settings = SettingsService.Instance.Settings;
         settings.AutoBlockIpEnabled = value;
         SettingsService.Instance.SaveSettings();
+        if (_isLoaded) ActivityService.Instance.Add(ActivityService.Security, value ? "Bật tự động chặn IP" : "Tắt tự động chặn IP");
     }
 
     partial void OnThresholdTextChanged(string value)
@@ -152,27 +153,36 @@ public partial class SecurityTabViewModel : ViewModelBase, IDisposable
     {
         if (string.IsNullOrWhiteSpace(ManualIpToBlock))
         {
-            await ShowMessageDialogAsync("Thiếu Thông Tin", "Vui lòng nhập địa chỉ IP cần chặn (Ví dụ: 14.241.12.34).");
+            await ShowMessageDialogAsync("Thiếu IP", "Hãy nhập IP cần chặn.");
             return;
         }
 
         string ip = ManualIpToBlock.Trim();
-        if (!SecurityService.IsValidIpAddressOrCidr(ip))
+        if (IpRange.TryParse(ip) is not { } range)
         {
-            await ShowMessageDialogAsync("IP Không Hợp Lệ", $"'{ip}' không phải là địa chỉ IP (IPv4/IPv6) hợp lệ.\n(Ví dụ hợp lệ: 14.241.12.34 hoặc 1.2.3.0/24)");
+            await ShowMessageDialogAsync("IP không hợp lệ", $"'{ip}' không đúng.\nVD: 14.241.12.34 hoặc 1.2.3.0/24");
             return;
         }
 
-        bool success = SecurityService.Instance.BlockIp(ip, "Chặn thủ công", 0, out string error);
+        var sessions = await Task.Run(SecurityService.GetConnectedLoginIps);
+        if (sessions.Any(range.Contains))
+        {
+            await ShowMessageDialogAsync("Không chặn được", $"'{ip}' đang đăng nhập VPS này.\nChặn thì bạn sẽ mất kết nối.");
+            return;
+        }
+
+        string error = string.Empty;
+        bool success = await Task.Run(() => SecurityService.Instance.BlockIp(ip, "Chặn thủ công", 0, out error));
         if (success)
         {
             ManualIpToBlock = string.Empty;
+            ActivityService.Instance.Add(ActivityService.Security, $"Chặn IP {ip}");
             RefreshData();
-            await ShowMessageDialogAsync("Chặn Thành Công", $"Đã thêm IP '{ip}' vào danh sách chặn Firewall!");
+            await ShowMessageDialogAsync("Đã chặn IP", $"{ip} không vào được VPS này nữa.");
         }
         else
         {
-            await ShowMessageDialogAsync("Chặn Thất Bại", $"Không thể chặn IP '{ip}':\n{error}");
+            await ShowMessageDialogAsync("Chưa chặn được IP", error);
         }
     }
 
@@ -181,15 +191,17 @@ public partial class SecurityTabViewModel : ViewModelBase, IDisposable
     {
         if (item == null) return;
 
-        bool success = SecurityService.Instance.UnblockIp(item.IpAddress, out string error);
+        string error = string.Empty;
+        bool success = await Task.Run(() => SecurityService.Instance.UnblockIp(item.IpAddress, out error));
         if (success)
         {
             RefreshData();
-            await ShowMessageDialogAsync("Gỡ Chặn Thành Công", $"Đã xóa IP '{item.IpAddress}' khỏi danh sách chặn!");
+            ActivityService.Instance.Add(ActivityService.Security, $"Gỡ chặn IP {item.IpAddress}");
+            await ShowMessageDialogAsync("Đã gỡ chặn", $"{item.IpAddress} vào lại được VPS này.");
         }
         else
         {
-            await ShowMessageDialogAsync("Gỡ Chặn Thất Bại", $"Không thể gỡ chặn IP '{item.IpAddress}':\n{error}");
+            await ShowMessageDialogAsync("Chưa gỡ chặn được", error);
         }
     }
 
@@ -198,43 +210,21 @@ public partial class SecurityTabViewModel : ViewModelBase, IDisposable
     {
         if (BlockedIps.Count == 0) return;
 
-        bool? confirm = await ShowConfirmDialogAsync("Xóa Toàn Bộ", "Bạn có chắc chắn muốn xóa toàn bộ IP đang bị chặn khỏi Firewall?");
+        bool? confirm = await ShowConfirmDialogAsync("Gỡ chặn tất cả", $"Gỡ chặn cả {BlockedIps.Count} IP?");
         if (confirm != true) return;
 
-        bool success = SecurityService.Instance.UnblockAllIps(out string error);
+        string error = string.Empty;
+        bool success = await Task.Run(() => SecurityService.Instance.UnblockAllIps(out error));
         if (success)
         {
             RefreshData();
-            await ShowMessageDialogAsync("Hoàn Tất", "Đã xóa toàn bộ IP trong danh sách chặn Firewall.");
+            ActivityService.Instance.Add(ActivityService.Security, "Gỡ chặn tất cả IP");
+            await ShowMessageDialogAsync("Đã gỡ chặn", "Đã gỡ chặn tất cả IP.");
         }
         else
-        {
-            await ShowMessageDialogAsync("Thất Bại", $"Lỗi khi xóa danh sách chặn:\n{error}");
-        }
-    }
-
-    [RelayCommand]
-    private async Task ToggleAccountLockoutAsync()
-    {
-        bool targetState = !IsAccountLockoutActive;
-        string actionText = targetState ? "BẬT khóa tài khoản (sau 5 lần sai)" : "TẮT khóa tài khoản";
-        
-        bool? confirm = await ShowConfirmDialogAsync("Khóa Tài Khoản", $"Bạn có chắc chắn muốn {actionText}?");
-        if (confirm != true) return;
-
-        int threshold = targetState ? 5 : 0;
-        bool success = SecurityService.Instance.SetAccountLockout(threshold, 15, 15, out string error);
-        if (success)
         {
             RefreshData();
-            string msg = targetState 
-                ? "Đã BẬT chính sách khóa tài khoản!\nTài khoản sẽ tự động khóa 15 phút nếu bị nhập sai 5 lần liên tiếp."
-                : "Đã TẮT chính sách khóa tài khoản.";
-            await ShowMessageDialogAsync("Thành Công", msg);
-        }
-        else
-        {
-            await ShowMessageDialogAsync("Thất Bại", $"Lỗi cập nhật:\n{error}");
+            await ShowMessageDialogAsync("Chưa gỡ chặn được", error);
         }
     }
 
@@ -243,7 +233,7 @@ public partial class SecurityTabViewModel : ViewModelBase, IDisposable
     {
         if (string.IsNullOrWhiteSpace(WhitelistIpText))
         {
-            await ShowMessageDialogAsync("Thiếu IP", "Vui lòng nhập IP hoặc dải IP được phép kết nối (VD: 14.241.12.34 hoặc 14.241.0.0/16).");
+            await ShowMessageDialogAsync("Thiếu IP", "Hãy nhập IP được phép vào RDP.");
             return;
         }
 
@@ -251,19 +241,28 @@ public partial class SecurityTabViewModel : ViewModelBase, IDisposable
         var ipList = rawIps.Split(new[] { ',', ';', ' ' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         foreach (var ipItem in ipList)
         {
-            if (!SecurityService.IsValidIpAddressOrCidr(ipItem))
+            if (IpRange.TryParse(ipItem) == null)
             {
-                await ShowMessageDialogAsync("IP Không Hợp Lệ", $"'{ipItem}' không phải là IP hoặc dải CIDR hợp lệ.");
+                await ShowMessageDialogAsync("IP không hợp lệ", $"'{ipItem}' không đúng.\nVD: 14.241.12.34 hoặc 14.241.0.0/16");
                 return;
             }
         }
 
         string normalizedIps = string.Join(",", ipList);
 
-        bool? confirm = await ShowConfirmDialogAsync("Giới Hạn IP (Whitelist)", $"Chỉ cho phép IP '{normalizedIps}' kết nối RDP?\n(Toàn bộ IP scan khác sẽ bị chặn hoàn toàn)");
+        var allowed = SecurityService.ParseList(normalizedIps);
+        var uncovered = SecurityService.FindUncovered(allowed, await Task.Run(SecurityService.GetConnectedLoginIps));
+        if (uncovered.Count > 0)
+        {
+            await ShowMessageDialogAsync("Thiếu IP của bạn", $"Hãy thêm {string.Join(", ", uncovered)} vào danh sách.\nIP này đang đăng nhập, thiếu nó bạn sẽ mất kết nối.");
+            return;
+        }
+
+        bool? confirm = await ShowConfirmDialogAsync("Giới hạn IP", $"Chỉ cho {normalizedIps} vào RDP?\nNếu IP của bạn đổi, bạn phải vào lại bằng VNC/console.");
         if (confirm != true) return;
 
-        bool success = SecurityService.Instance.SetRdpIpScope(normalizedIps, out string error);
+        string error = string.Empty;
+        bool success = await Task.Run(() => SecurityService.Instance.SetAllowedRdpIps(allowed, out error));
         if (success)
         {
             IsWhitelistActive = true;
@@ -272,21 +271,23 @@ public partial class SecurityTabViewModel : ViewModelBase, IDisposable
             settings.WhitelistIps = normalizedIps;
             SettingsService.Instance.SaveSettings();
 
-            await ShowMessageDialogAsync("Thành Công", $"Đã giới hạn RDP chỉ cho phép IP '{normalizedIps}'. Mọi scan khác đã bị chặn!");
+            ActivityService.Instance.Add(ActivityService.Security, $"Chỉ cho phép RDP từ {normalizedIps}");
+            await ShowMessageDialogAsync("Đã giới hạn IP", $"Chỉ {normalizedIps} vào được RDP.");
         }
         else
         {
-            await ShowMessageDialogAsync("Thất Bại", $"Lỗi cấu hình Whitelist:\n{error}");
+            await ShowMessageDialogAsync("Chưa giới hạn được IP", error);
         }
     }
 
     [RelayCommand]
     private async Task ResetWhitelistAsync()
     {
-        bool? confirm = await ShowConfirmDialogAsync("Mở Mọi IP", "Bạn có chắc chắn muốn mở cổng RDP cho tất cả các IP kết nối (any IP)?");
+        bool? confirm = await ShowConfirmDialogAsync("Mở mọi IP", "Cho mọi IP vào RDP?");
         if (confirm != true) return;
 
-        bool success = SecurityService.Instance.SetRdpIpScope("any", out string error);
+        string error = string.Empty;
+        bool success = await Task.Run(() => SecurityService.Instance.SetAllowedRdpIps([], out error));
         if (success)
         {
             IsWhitelistActive = false;
@@ -296,11 +297,12 @@ public partial class SecurityTabViewModel : ViewModelBase, IDisposable
             settings.WhitelistIps = string.Empty;
             SettingsService.Instance.SaveSettings();
 
-            await ShowMessageDialogAsync("Thành Công", "Đã mở lại cổng RDP cho tất cả các IP.");
+            ActivityService.Instance.Add(ActivityService.Security, "Mở RDP cho mọi IP");
+            await ShowMessageDialogAsync("Đã mở mọi IP", "Mọi IP đều vào được RDP.");
         }
         else
         {
-            await ShowMessageDialogAsync("Thất Bại", $"Lỗi khi mở lại cổng:\n{error}");
+            await ShowMessageDialogAsync("Chưa mở được", error);
         }
     }
 

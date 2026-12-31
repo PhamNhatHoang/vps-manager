@@ -1,5 +1,8 @@
 using System;
+using System.IO;
+using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
+using Microsoft.Win32;
 using VPSManager.Models;
 
 namespace VPSManager.Services;
@@ -114,38 +117,74 @@ public partial class SystemInfoService
             }
         }
 
-        // Lấy thông tin RAM
-        var memStatus = new MEMORYSTATUSEX();
-        double ramUsagePercent = 0;
-        string ramUsageText = "Không xác định";
-        string totalRamText = "Không xác định";
-
-        if (GlobalMemoryStatusEx(ref memStatus))
-        {
-            double totalGb = memStatus.ullTotalPhys / (1024.0 * 1024.0 * 1024.0);
-            double availGb = memStatus.ullAvailPhys / (1024.0 * 1024.0 * 1024.0);
-            double usedGb = totalGb - availGb;
-
-            ramUsagePercent = memStatus.dwMemoryLoad;
-            ramUsageText = $"{usedGb:F2} GB / {totalGb:F2} GB";
-            totalRamText = $"{totalGb:F2} GB";
-        }
-
-        // Lấy Port RDP
-        int rdpPort = RdpService.Instance.GetCurrentRdpPort();
-
-        // Lấy thông tin OS và Core CPU
-        string osName = RuntimeInformation.OSDescription;
-        int cpuCores = Environment.ProcessorCount;
+        var memory = ReadMemoryStatus();
+        var (diskUsage, diskFreeGb) = ReadSystemDrive();
 
         return new VpsInfo(
-            OsName: osName,
-            CpuCores: cpuCores,
-            TotalRam: totalRamText,
             CpuUsagePercentage: Math.Round(cpuUsage, 1),
-            RamUsageText: ramUsageText,
-            RamUsagePercentage: ramUsagePercent,
-            RdpPort: rdpPort
+            RamUsagePercentage: memory.dwMemoryLoad,
+            RamFreeGb: memory.ullAvailPhys / BytesPerGb,
+            RamTotalGb: memory.ullTotalPhys / BytesPerGb,
+            DiskUsagePercentage: diskUsage,
+            DiskFreeGb: diskFreeGb,
+            RdpPort: RdpService.Instance.GetCurrentRdpPort(),
+            Uptime: TimeSpan.FromMilliseconds(Environment.TickCount64),
+            IsOnline: NetworkInterface.GetIsNetworkAvailable()
         );
+    }
+
+    private const double BytesPerGb = 1024.0 * 1024.0 * 1024.0;
+
+    /// <summary>Tên ổ chứa Windows, ví dụ "C:".</summary>
+    public static string SystemDriveName { get; } =
+        (Path.GetPathRoot(Environment.SystemDirectory) ?? @"C:\").TrimEnd('\\');
+
+    /// <summary>Tên Windows dễ đọc, ví dụ "Windows Server 2022 Datacenter".</summary>
+    public static string OsDisplayName { get; } = ReadOsDisplayName();
+
+    /// <summary>RAM vật lý toàn máy đang dùng, tính bằng byte.</summary>
+    public static long GetUsedMemoryBytes()
+    {
+        var memory = ReadMemoryStatus();
+        return (long)(memory.ullTotalPhys - memory.ullAvailPhys);
+    }
+
+    private static MEMORYSTATUSEX ReadMemoryStatus()
+    {
+        var status = new MEMORYSTATUSEX();
+        GlobalMemoryStatusEx(ref status);
+        return status;
+    }
+
+    private static (double UsedPercentage, double FreeGb) ReadSystemDrive()
+    {
+        try
+        {
+            var drive = new DriveInfo(SystemDriveName);
+            double used = 100.0 * (drive.TotalSize - drive.TotalFreeSpace) / drive.TotalSize;
+            return (used, drive.AvailableFreeSpace / BytesPerGb);
+        }
+        catch
+        {
+            return (0, 0);
+        }
+    }
+
+    private static string ReadOsDisplayName()
+    {
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
+            if (key?.GetValue("ProductName") is string name)
+            {
+                // Registry của Windows 11 vẫn ghi "Windows 10", phân biệt bằng số build
+                return Environment.OSVersion.Version.Build >= 22000 ? name.Replace("Windows 10", "Windows 11") : name;
+            }
+        }
+        catch
+        {
+            // Dùng tên mặc định bên dưới
+        }
+        return RuntimeInformation.OSDescription;
     }
 }

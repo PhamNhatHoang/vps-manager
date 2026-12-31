@@ -4,15 +4,12 @@
              RequestedThemeVariant="Light">
 
     <Application.Styles>
-        <FluentTheme />
+        <FluentTheme>
+            <FluentTheme.Palettes>
+                <ColorPaletteResources x:Key="Light" Accent="#0B57E3"/>
+            </FluentTheme.Palettes>
+        </FluentTheme>
         <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml" />
-        
-        <!-- Thiết lập Font chữ Segoe UI quốc dân để hiển thị cực nét qua RDP Windows -->
-        <Style Selector="TextBlock">
-            <Setter Property="FontFamily" Value="Segoe UI, SF Pro Display, Inter, Roboto, Arial, sans-serif" />
-        </Style>
-        <Style Selector="TemplatedControl">
-            <Setter Property="FontFamily" Value="Segoe UI, SF Pro Display, Inter, Roboto, Arial, sans-serif" />
-        </Style>
+        <StyleInclude Source="avares://VPSManager.Shared/Theme/Theme.axaml" />
     </Application.Styles>
 </Application>

@@ -15,7 +15,7 @@ public class RestartService
         error = string.Empty;
         if (!AdminService.Instance.IsRunningAsAdmin())
         {
-            error = "Yêu cầu quyền Administrator để khởi động lại VPS.";
+            error = "Cần quyền Administrator.";
             return false;
         }
 
@@ -37,7 +37,7 @@ public class RestartService
         }
         catch (Exception ex)
         {
-            error = $"Không thể khởi chạy lệnh shutdown: {ex.Message}";
+            error = $"{ex.Message}";
             Utilities.Logger.Error("Lỗi gọi lệnh restart VPS", ex);
             return false;
         }

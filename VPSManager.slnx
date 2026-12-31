@@ -1,5 +1,7 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/DownloadTools/DownloadTools.csproj" />
+    <Project Path="src/VPSManager.Shared/VPSManager.Shared.csproj" />
     <Project Path="src/VPSManager/VPSManager.csproj" />
   </Folder>
 </Solution>

@@ -11,5 +11,6 @@ public record LoginLogItem(
     long RecordId
 )
 {
-    public string StatusColor => IsSuccess ? "#23A55A" : (Action.Contains("màn hình") ? "#3B82F6" : "#F23F43");
+    public string StatusText => IsSuccess ? "Thành công" : "Thất bại";
+    public string StatusColor => IsSuccess ? "#157347" : "#C62828";
 }

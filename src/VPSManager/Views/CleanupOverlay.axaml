@@ -1,0 +1,42 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:VPSManager.ViewModels"
+             x:Class="VPSManager.Views.CleanupOverlay"
+             x:DataType="vm:CleanupViewModel">
+  <Border Background="#990B1F4B">
+    <Border Classes="card" Width="460" Padding="18" HorizontalAlignment="Center" VerticalAlignment="Center">
+      <StackPanel Spacing="10">
+        <TextBlock Classes="cardTitle" FontSize="15" Text="Dọn temp"/>
+
+        <ItemsControl ItemsSource="{Binding Groups}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:CleanupGroupViewModel">
+              <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,5">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                  <CheckBox IsChecked="{Binding IsSelected}" IsEnabled="{Binding CanSelect}">
+                    <StackPanel Margin="4,0,0,0">
+                      <TextBlock Classes="body" FontWeight="SemiBold" Text="{Binding Name}"/>
+                      <TextBlock Classes="muted" Text="{Binding Description}"/>
+                    </StackPanel>
+                  </CheckBox>
+                  <TextBlock Grid.Column="1" Classes="body" FontWeight="SemiBold" Text="{Binding SizeText}" VerticalAlignment="Center"/>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <!-- Chiều cao cố định để bảng không nhảy khi nội dung đổi -->
+        <Grid RowDefinitions="4,34" RowSpacing="6">
+          <ProgressBar IsIndeterminate="True" Height="4" MinHeight="4" MinWidth="0" IsVisible="{Binding IsBusy}"/>
+          <TextBlock Grid.Row="1" Classes="muted" Text="{Binding StatusText}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+        </Grid>
+
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+          <Button Classes="secondary" MinWidth="84" Content="{Binding CloseButtonText}" Command="{Binding CloseCommand}" IsCancel="True"/>
+          <Button Classes="primary" MinWidth="84" Content="{Binding CleanButtonText}" Command="{Binding CleanCommand}" IsVisible="{Binding IsCleanVisible}"/>
+        </StackPanel>
+      </StackPanel>
+    </Border>
+  </Border>
+</UserControl>

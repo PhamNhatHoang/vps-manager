@@ -1,0 +1,87 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:VPSManager.ViewModels"
+             xmlns:models="using:VPSManager.Models"
+             xmlns:views="using:VPSManager.Views"
+             x:Class="VPSManager.Views.Pages.SecurityPage"
+             x:DataType="vm:MainWindowViewModel">
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="16,14" Spacing="10" DataContext="{Binding SecurityTab}">
+      <StackPanel>
+        <TextBlock Classes="pageTitle" Text="Bảo mật"/>
+        <TextBlock Classes="muted" Text="Chặn dò mật khẩu và cảnh báo đăng nhập."/>
+      </StackPanel>
+
+      <Border Classes="warning" IsVisible="{Binding ProtectionError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+        <TextBlock Text="{Binding ProtectionError, StringFormat='Chưa chặn được IP. {0}'}" TextWrapping="Wrap"/>
+      </Border>
+
+      <!-- TỰ ĐỘNG CHẶN IP -->
+      <Border Classes="card">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel>
+              <TextBlock Classes="cardTitle" Text="Tự động chặn IP dò mật khẩu"/>
+              <TextBlock Classes="muted" Text="Chặn IP nhập sai mật khẩu nhiều lần trong 30 phút." TextWrapping="Wrap"/>
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoBlockEnabled}" OnContent="Bật" OffContent="Tắt"
+                          VerticalAlignment="Center" Margin="12,0,0,0"/>
+          </Grid>
+          <Grid ColumnDefinitions="Auto,64,*,Auto" ColumnSpacing="8">
+            <TextBlock Classes="body" Text="Số lần sai để chặn (5-50)" VerticalAlignment="Center"/>
+            <TextBox Grid.Column="1" Text="{Binding ThresholdText}" HorizontalContentAlignment="Center"/>
+            <TextBox Grid.Column="2" Margin="16,0,0,0" Text="{Binding ManualIpToBlock}" PlaceholderText="Nhập IP cần chặn, VD: 1.2.3.4"/>
+            <Button Grid.Column="3" Classes="danger" Content="Chặn IP" Command="{Binding ManualBlockIpCommand}"/>
+          </Grid>
+
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="body" FontWeight="SemiBold" Text="{Binding BlockedCountText}" VerticalAlignment="Center"/>
+            <Button Grid.Column="1" Classes="link" Content="Gỡ chặn tất cả" Command="{Binding UnblockAllIpsCommand}" IsVisible="{Binding HasBlockedIps}"/>
+          </Grid>
+          <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" IsVisible="{Binding HasBlockedIps}">
+            <ScrollViewer MaxHeight="155" HorizontalScrollBarVisibility="Disabled">
+              <ItemsControl ItemsSource="{Binding BlockedIps}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate DataType="models:BlockedIpItem">
+                    <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,4,12,4">
+                      <Grid ColumnDefinitions="150,*,100,Auto" ColumnSpacing="8">
+                        <TextBlock Classes="body" FontWeight="SemiBold" Text="{Binding IpAddress}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Reason}" ToolTip.Tip="{Binding Reason}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Grid.Column="2" Classes="muted" Text="{Binding BlockedAt, StringFormat={}{0:HH:mm dd/MM}}" VerticalAlignment="Center"/>
+                        <Button Grid.Column="3" Classes="link" Content="Gỡ chặn"
+                                Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SecurityTab.UnblockIpCommand}"
+                                CommandParameter="{Binding}"/>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </Border>
+        </StackPanel>
+      </Border>
+
+      <views:TelegramCard DataContext="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).LoginLogsTab}"/>
+
+      <!-- WHITELIST -->
+      <Border Classes="card">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel>
+              <TextBlock Classes="cardTitle" Text="Chỉ cho phép IP tin cậy"/>
+              <TextBlock Classes="muted" Text="Chỉ các IP này vào được RDP. Nhớ thêm IP của bạn." TextWrapping="Wrap"/>
+            </StackPanel>
+            <Border Grid.Column="1" Classes="pill" Classes.on="{Binding IsWhitelistActive}" Margin="12,0,0,0">
+              <TextBlock Text="{Binding WhitelistStatusSummary}"/>
+            </Border>
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+            <TextBox Text="{Binding WhitelistIpText}" PlaceholderText="VD: 14.241.12.34, 14.241.0.0/16"/>
+            <Button Grid.Column="1" Classes="primary" Content="Áp dụng" Command="{Binding ApplyWhitelistCommand}"/>
+            <Button Grid.Column="2" Classes="secondary" Content="Mở mọi IP" Command="{Binding ResetWhitelistCommand}"/>
+          </Grid>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

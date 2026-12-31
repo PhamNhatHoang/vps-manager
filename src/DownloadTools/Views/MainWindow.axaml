@@ -1,0 +1,125 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:DownloadTools.ViewModels"
+        xmlns:models="using:DownloadTools.Models"
+        xmlns:app="clr-namespace:VPSManager;assembly=VPSManager.Shared"
+        xmlns:controls="clr-namespace:VPSManager.Controls;assembly=VPSManager.Shared"
+        Width="1000" Height="560"
+        MinWidth="620" MinHeight="380"
+        x:Class="DownloadTools.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Icon="/Assets/download-tools.ico"
+        Title="Download Tools"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource PageBrush}">
+
+  <Window.Styles>
+    <Style Selector="ListBox.nav > ListBoxItem" x:DataType="models:ToolSection">
+      <Setter Property="IsEnabled" Value="{Binding IsSelectable}"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    </Style>
+    <Style Selector="TextBlock.toolName">
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="Foreground" Value="{StaticResource AccentHoverBrush}"/>
+    </Style>
+  </Window.Styles>
+
+  <Panel>
+    <Grid ColumnDefinitions="184,*">
+
+      <!-- MENU BÊN TRÁI -->
+      <Border Grid.Column="0" Background="{StaticResource SidebarBrush}">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="14,14,8,14">
+            <Image Source="/Assets/logo-96.png" Width="30" Height="30"/>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="Download Tools" FontSize="13" FontWeight="SemiBold" Foreground="White"/>
+              <TextBlock FontSize="11" Foreground="{StaticResource SidebarMutedBrush}">
+                <Run Text="{x:Static app:Branding.Website}"/><Run Text="{Binding AppVersion, Mode=OneWay, StringFormat=' · {0}'}"/>
+              </TextBlock>
+            </StackPanel>
+          </StackPanel>
+
+          <controls:UpdateBanner DockPanel.Dock="Bottom" Margin="8" DataContext="{Binding Update}" IsVisible="{Binding IsAvailable}"/>
+
+          <!-- Menu dựng từ trường Category trong tools.json, xem ToolSection.cs -->
+          <ListBox Classes="nav" ItemsSource="{Binding Sections}" SelectedItem="{Binding SelectedSection}">
+            <ListBox.ItemTemplate>
+              <DataTemplate DataType="models:ToolSection">
+                <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="10" ToolTip.Tip="{Binding Title}">
+                  <Path Classes="icon" Data="{StaticResource IconDashboard}" IsVisible="{Binding IsTopLevel}"/>
+                  <TextBlock Grid.Column="1" Classes.header="{Binding IsHeader}" Text="{Binding Title}" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock Grid.Column="2" Text="{Binding Tools.Count}" IsVisible="{Binding IsSelectable}"/>
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
+
+      <!-- NỘI DUNG -->
+      <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*">
+        <Grid ColumnDefinitions="*,180,Auto" ColumnSpacing="8" Margin="16,14,16,10">
+          <TextBlock Classes="pageTitle" Text="{Binding PageTitle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+          <TextBox Grid.Column="1" Text="{Binding SearchText}" PlaceholderText="Tìm công cụ"/>
+          <Button Grid.Column="2" Classes="secondary" Content="Làm mới" Command="{Binding ReloadCommand}"/>
+        </Grid>
+
+        <StackPanel Grid.Row="1" Margin="16,0">
+          <Border Classes="warning" Margin="0,0,0,10" IsVisible="{Binding IsOffline}">
+            <TextBlock Text="Không có mạng, đang hiện danh sách đã lưu." TextWrapping="Wrap"/>
+          </Border>
+          <Border Classes="warning" Margin="0,0,0,10" IsVisible="{Binding HasError}">
+            <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap"/>
+          </Border>
+          <ProgressBar IsIndeterminate="True" Height="3" MinHeight="3" Margin="0,0,0,10" IsVisible="{Binding IsLoading}"/>
+          <TextBlock Classes="body" Text="{Binding EmptyText}" TextWrapping="Wrap"
+                     IsVisible="{Binding EmptyText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+        </StackPanel>
+
+        <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
+          <ItemsControl Name="ToolList" ItemsSource="{Binding VisibleTools}" Margin="16,0,6,6" VerticalAlignment="Top">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <UniformGrid Columns="{Binding Columns}"/>
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="models:ToolDownloadItem">
+                <Border Classes="card" Margin="0,0,10,10">
+                  <Grid RowDefinitions="Auto,Auto,Auto">
+                    <TextBlock Classes="toolName" Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}"/>
+                    <TextBlock Grid.Row="1" Classes="muted" Margin="0,4,0,0" Height="32" LineHeight="16" MaxLines="2"
+                               Text="{Binding Description}" ToolTip.Tip="{Binding Description}"
+                               TextWrapping="Wrap" TextTrimming="CharacterEllipsis"/>
+
+                    <!-- Nút và trạng thái cùng một hàng để thẻ gọn và không đổi chiều cao -->
+                    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,8,0,0">
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                      <Button Classes="primary" Content="Mở thư mục" IsVisible="{Binding IsInstalled}"
+                              Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenFolderCommand}" CommandParameter="{Binding}"/>
+                      <Button Classes="primary" Classes.secondary="{Binding IsInstalled}" Content="{Binding DownloadButtonText}" IsVisible="{Binding !IsBusy}"
+                              Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).DownloadCommand}" CommandParameter="{Binding}"/>
+                      <Button Classes="secondary" Content="Hủy" IsVisible="{Binding IsBusy}" IsEnabled="{Binding IsDownloading}"
+                              Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).CancelCommand}" CommandParameter="{Binding}"/>
+                    </StackPanel>
+                    <StackPanel Spacing="4" VerticalAlignment="Center">
+                      <TextBlock Classes="muted" Text="{Binding StatusText}" ToolTip.Tip="{Binding StatusText}" TextTrimming="CharacterEllipsis"
+                                 Classes.good="{Binding IsInstalled}" Classes.bad="{Binding IsFailed}"/>
+                      <ProgressBar Value="{Binding Progress}" IsIndeterminate="{Binding IsExtracting}" IsVisible="{Binding IsBusy}"
+                                   Height="4" MinHeight="4" MinWidth="0"/>
+                    </StackPanel>
+                    </Grid>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </Grid>
+    </Grid>
+
+    <controls:DialogOverlay Name="Dialog"/>
+  </Panel>
+</Window>
